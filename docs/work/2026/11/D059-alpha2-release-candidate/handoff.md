@@ -2,6 +2,8 @@
 
 ## 当前结论与入口
 
+发布后的下一阶段见[主脑交接 · 从 alpha.2 的闭环图走向教程](mainbrain-handoff.md)。
+
 - **[回味 v0.1.0-alpha.2 已公开预发行](https://github.com/pioneer666-user/aftertaste-reader/releases/tag/v0.1.0-alpha.2)。** 2026-11-26 作者确认「确认公开发布 alpha.2」。通过作者本机 Clash 将已验版本同步至 GitHub 的 `main` 和 `dev`，核实标签指向 `7ded4a277f322fe2e44978cb7e1e2f574205b8ee`。北京时间 15:40 公开后，已匿名打开预发行页，下载两个附件并与本地定稿逐字节核对。公开校验文件所列 SHA-256 与实收安装包相符。
 - 最终产品候选 `992b8613fb208fa66745223ae9c2d635148d8601`，对照 `dev@88bfe50` 与批准任务 `d017c1d`。定稿包已联网干净安装并走通阅读，122 项单元和集成回归通过，R2 独审通过。
 - [安装包](../../../../../.local/D059/rc2/aftertaste-reader-0.1.0-alpha.2.tgz) · [SHA256SUMS.txt](../../../../../.local/D059/rc2/SHA256SUMS.txt) · [README 本地预览](../../../../../.local/D059/rc2/README-preview.html) · [README 原文](../../../../../README.md) · [闭环首图](../../../../../docs/usage/assets/alpha2-bookmark-loop.png) · [源码对照图](../../../../../docs/usage/assets/alpha2-bookmark-source.png)
