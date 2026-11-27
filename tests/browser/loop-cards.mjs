@@ -113,7 +113,37 @@ try {
   await graph.locator('.loop-source-trigger').click();
   assert.match(await page.locator('.loop-source-panel:visible').innerText(), /trace-7/);
   await collapse(); await step('normalize').click();
-  await dispenser.click(); await dispenser.click();
+  // Seek the actual rendered flight so this check is independent of the machine's frame rate.
+  const launch = await dispenser.evaluate(async button => {
+    button.click();
+    await new Promise(requestAnimationFrame);
+    const paper = button.closest('.loop-canvas').querySelector('.ground[data-token=raw]');
+    const [flight] = paper.getAnimations();
+    const { delay, duration } = flight.effect.getTiming();
+    flight.pause();
+    function sample(time) {
+      flight.currentTime = time;
+      const box = paper.getBoundingClientRect();
+      return { y: box.y + box.height / 2, width: box.width, visibility: getComputedStyle(paper).visibility };
+    }
+    const waiting = sample(0), start = sample(delay + 1), middle = sample(delay + duration / 2);
+    const unavailable = paper.inert && getComputedStyle(paper, '::before').animationName === 'none';
+    flight.finish();
+    await new Promise(resolve => flight.addEventListener('finish', resolve, { once: true }));
+    const box = paper.getBoundingClientRect();
+    return { waiting, start, middle, unavailable, landed: !paper.inert, endY: box.y + box.height / 2 };
+  });
+  assert.equal(launch.waiting.visibility, 'hidden');
+  assert.ok(launch.unavailable && launch.landed);
+  assert.ok(launch.start.width < launch.middle.width * .7);
+  assert.ok(launch.middle.y < launch.start.y * .125 + launch.endY * .875 - 50);
+  const ripples = item => item.evaluate(el => ['::before','::after'].map(pseudo => {
+    const css = getComputedStyle(el, pseudo);
+    return [css.animationName, css.animationDelay];
+  }));
+  assert.deepEqual(await ripples(card('raw')), [['ground-ripple','0s'],['ground-ripple','0.65s']]);
+  await page.screenshot({ path: path.join(run, 'ground-ripple.png') });
+  await dispenser.click();
   assert.equal(await dispenser.innerText(), '再出卡');
   const sound = graph.getByRole('button', {name:'卡片音效'});
   assert.ok(await page.evaluate(() => window.cardTones.length >= 2));
@@ -223,13 +253,21 @@ try {
     const cord = await graph.locator('.cord').evaluate(el => getComputedStyle(el).stroke);
     assert.equal(await dispenser.evaluate(el => getComputedStyle(el).color), cord);
     assert.equal(await card('guide').evaluate(el => getComputedStyle(el.querySelector('.token-meta i')).backgroundColor), 'rgb(170, 122, 32)');
-    assert.match(category, /linear-gradient/);
+    assert.match(category, /radial-gradient/);
     accents.add(cord);
     await page.screenshot({ path: path.join(run, theme + '-rope.png') });
   }
   assert.ok(accents.size >= 2);
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 970, height: 630 });
-  await dispenser.focus(); await page.keyboard.press('Space'); await card('raw').press('Enter');
+  await dispenser.focus(); await page.keyboard.press('Space');
+  assert.deepEqual(await ripples(card('raw')), [['none','0s'],['none','0s']]);
+  await card('raw').press('Enter');
+  const paperStyle = await card('raw').evaluate(button => {
+    const bead = getComputedStyle(button,'::before');
+    return [bead.width, bead.height, bead.borderRadius, getComputedStyle(button.querySelector('.token-paper')).borderTopWidth,
+      button.matches(':focus-visible'), getComputedStyle(button).outlineStyle, getComputedStyle(button.querySelector('b')).textDecorationLine];
+  });
+  assert.deepEqual(paperStyle, ['12px','12px','50%','0px',true,'none','underline']);
   const narrowRope = await box(graph.locator('.hang-track'));
   await drag('raw', {x: narrowRope.x + 4, y: narrowRope.y + 7}, undefined, true);
   await give('raw','normalize');

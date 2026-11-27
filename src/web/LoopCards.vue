@@ -91,7 +91,8 @@ watchEffect(cleanup => {
     size.value = { w: bounds.width, h: bounds.height };
     const boxes = new Map<string, StepBox>();
     for (const node of graph.querySelectorAll<HTMLElement>('[data-step]')) {
-      const box = node.getBoundingClientRect();
+      // Anchor drops to the canvas node, independent of its paper squashing or lifting on hover.
+      const box = (node.closest('.vue-flow__node') ?? node).getBoundingClientRect();
       boxes.set(node.dataset.step!, { x: box.x - bounds.x, y: box.y - bounds.y, w: box.width, h: box.height });
     }
     steps.value = boxes;
@@ -134,18 +135,42 @@ function fly(el: HTMLElement | undefined | null, from: { x: number; y: number },
     { translate: '0 0', rotate: '0deg', scale: '1' },
   ], duration, delay);
 }
+function spit(el: HTMLButtonElement | undefined | null, source: DOMRect, order: number) {
+  if (!el || reduced()) return;
+  const end = el.getBoundingClientRect();
+  const dx = source.x + source.width * .52 - (end.x + end.width / 2);
+  const dy = source.y + source.height * .55 - (end.y + end.height / 2);
+  const height = clamp(Math.hypot(dx, dy) * .34, 58, 110);
+  // Sample the prototype's cubic travel and parabolic lift once. Only the compositor moves the paper.
+  const frames = Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24, remaining = (1 - t) ** 3;
+    const x = dx * remaining, y = dy * remaining - 4 * t * (1 - t) * height;
+    const scale = t <= .75 ? .42 + .64 * t / .75 : 1.06 - .06 * (t - .75) / .25;
+    const angle = -2.5 - 15.5 * remaining;
+    return { transform: `translate3d(${x}px, ${y}px, 0) rotate(${angle}deg) scale(${scale})`,
+      visibility: i === 0 ? 'hidden' : 'visible' };
+  });
+  el.inert = true;
+  const flight = el.animate(frames, { duration: 440 + 60 * order, delay: 145, fill: 'backwards' });
+  flight.onfinish = flight.oncancel = () => { el.inert = false; };
+}
 function issue(node: string) {
   if (!props.visible || pending.value || full.value || drag.value) return;
   playCardSound('deal');
-  animate(stepElement(node), [{ scale: '1' }, { scale: '1.08 .85', offset: .24 }, { scale: '.95 1.07', offset: .52 },
-    { scale: '1.02 .98', offset: .76 }, { scale: '1' }], 480);
+  const source = stepElement(node), box = source?.getBoundingClientRect();
+  if (source && !reduced()) source.animate([
+    { transform: 'none' }, { transform: 'scale(1.08,.85) translateY(3px)', offset: .24 },
+    { transform: 'scale(.95,1.07) translateY(-3px)', offset: .52 },
+    { transform: 'scale(1.02,.98)', offset: .76 }, { transform: 'none' },
+  ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' });
+  let order = 0;
   for (const trade of props.deck.trades.filter(rule => rule.node === node && !rule.input)) {
     for (const id of trade.outputs) {
       if (ground.value.has(id) || hand.value.has(id)) continue;
       ground.value.set(id, node);
       issued.value.add(node);
-      const box = stepElement(node)?.getBoundingClientRect();
-      if (box) nextTick(() => fly(token(id), { x: box.x + box.width * .52, y: box.y + box.height * .55 }, 440, 145));
+      const index = order++;
+      if (box) nextTick(() => spit(token(id), box, index));
     }
   }
 }
