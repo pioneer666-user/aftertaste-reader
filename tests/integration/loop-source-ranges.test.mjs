@@ -60,6 +60,19 @@ test('缺失源码只影响真实的直接引用，已保存讲解仍可读', as
     assert.ok(!('documentPath' in context) && !('blockId' in context));
     assert.ok(!JSON.stringify(missed).includes(stockLines[1]));
     assert.match(command(...readArgs(source), '--format', 'markdown'), /固定源码不可用[\s\S]*步骤 `decision`/u);
+    const revision = runCLI(['revise-step', '--project', source.projectRoot, '--id', loopId, '--step', 'reserve',
+      '--field', 'explanation', '--commit', source.commit, '--expected', createHash('sha256').update(old).digest('hex')], '更新成功分支说明。');
+    assert.equal(revision.status, 1, revision.stderr);
+    const rejected = JSON.parse(revision.stderr).error;
+    assert.equal(rejected.code, 'REVISION_INVALID');
+    assert.equal(rejected.context.reason, missed[0].error.code);
+    assert.deepEqual([
+      rejected.context['--step'], rejected.context.nodeId, rejected.context.commit,
+      rejected.context.path, rejected.context.start, rejected.context.end,
+    ], ['reserve', 'decision', source.commit, stock, 2, 2]);
+    assert.ok(!('documentPath' in rejected.context) && !('blockId' in rejected.context));
+    assert.ok(!revision.stderr.includes(stockLines[1]));
+    assert.equal(await readFile(path.join(source.projectRoot, created.path), 'utf8'), old);
   } finally {
     await rename(backup, object);
   }
