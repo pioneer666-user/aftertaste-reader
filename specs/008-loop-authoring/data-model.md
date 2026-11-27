@@ -34,7 +34,7 @@ alpha.2 的闭环成品为目标项目的 `docs/aftertaste/loops/<loop-id>/curre
 
 <a id="card-authoring"></a>
 
-## alpha.3 · 卡片制作与交易（已确认设计，待实现）
+## alpha.3 · 卡片制作与交易（D060）
 
 2026-11-26，作者在本轮卡片设计讨论中确认「那就按你说的定义」。一条用卡的闭环在 `current/loop.json` 旁保存一份 `cards.json`，继承本闭环的步骤及固定源码依据。普通闭环可以没有卡片文件。读者可读取和复制卡面，讲解 AI 负责编写和修订。
 
@@ -65,6 +65,8 @@ AI 用 Markdown 编写每张卡的正文，可以包含带语言标记的 JSON �
 ```
 
 同一张卡可在不同节点有不同用途。同一节点接到同一卡 ID 的一次拖放只匹配一笔交易。「查到」与「未查到」若会引发不同结果，各自用稳定 ID 表达。卡名、正文和颜色可随讲解修订。界面由交易清单推得可接收的节点和确认前后的卡。
+
+草稿和成品共用 `aftertaste-loop-cards/v1`。卡面字段为 `id`、`name`、`category`、`color`、`body` 与可选的单行 `preview`。起始手牌和每笔输出内卡 ID 唯一；卡 ID、规则 ID 沿用节点 ID 语法，各自独立。规则总是显式提供 `input`，只发卡填 `null`，且至少输出一张。只收卡使用 `consume` 且填写非空 `destination`。配色值为 `theme`、`green`、`red`、`yellow`。
 
 ### 制作、检查与修订
 

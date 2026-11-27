@@ -1,6 +1,9 @@
 export type Language = 'zh-CN' | 'en';
 
 const chinese: Record<string, string> = {
+  loopCards: '闭环卡片', cardsConsume: '交出', cardsShow: '出示后保留', cardsReceive: '所得', cardsDestination: '去向',
+  cardsConfirm: '确认交换', cardsCancel: '取消', cardsFull: '展开全文', cardsLess: '收起全文', cardsClose: '关闭', cardsHand: '手牌',
+  cardsIssue: '取卡', cardsMatch: '可交换',
   brand: '回味', title: '源码对照阅读', files: '文件讲解', refresh: '刷新资料',
   pageNavigation: '页面导航',
   historyBack: '后退', historyForward: '前进',
@@ -152,6 +155,9 @@ const chinese: Record<string, string> = {
 };
 
 const english: Record<string, string> = {
+  loopCards: 'Loop cards', cardsConsume: 'Give up', cardsShow: 'Show and keep', cardsReceive: 'Receive', cardsDestination: 'Destination',
+  cardsConfirm: 'Confirm exchange', cardsCancel: 'Cancel', cardsFull: 'Read more', cardsLess: 'Show less', cardsClose: 'Close', cardsHand: 'Hand',
+  cardsIssue: 'Pick up', cardsMatch: 'Exchange here',
   pageNavigation: 'Pages',
   historyBack: 'Back', historyForward: 'Forward',
   openLoopCatalog: 'Open loop catalog', closeLoopCatalog: 'Close loop catalog', loopCatalog: 'Loop catalog',
@@ -331,6 +337,7 @@ const problems: Record<string, { zh: readonly [string, string]; en: readonly [st
   GRAPH_READ_FAILED: { zh: ["依赖图无法读取。","检查图文件权限与 UTF-8 编码后刷新。"], en: ["The dependency graph could not be read.","Check its permissions and UTF-8 encoding, then refresh."] },
   LOOP_NOT_FOUND: { zh: ['找不到已保存的闭环。', '刷新闭环列表后重试。'], en: ['The saved loop could not be found.', 'Refresh the loop list and try again.'] },
   LOOP_INVALID: { zh: ['闭环成品有无效字段。', '按所示字段核对保存的成果。'], en: ['The saved loop has an invalid field.', 'Check the indicated field in the saved result.'] },
+  LOOP_CARDS_INVALID: { zh: ['闭环卡片无法读取。', '按所示位置核对卡片文件。'], en: ['The loop cards could not be read.', 'Check the indicated location in the card file.'] },
   LOOP_PATH_UNSAFE: { zh: ['闭环路径含链接或资料类型异常。', '检查闭环目录和成品文件。'], en: ['The loop path contains a link or an unexpected entry.', 'Check the loop directory and saved file.'] },
   LOOP_READ_FAILED: { zh: ['闭环成品无法读取。', '检查文件权限和 UTF-8 编码。'], en: ['The saved loop could not be read.', 'Check file permissions and UTF-8 encoding.'] },
   LOOP_LIST_FAILED: { zh: ['闭环列表无法读取。', '检查闭环目录和权限后刷新。'], en: ['The saved loops could not be listed.', 'Check the loop directory and its permissions, then refresh.'] },

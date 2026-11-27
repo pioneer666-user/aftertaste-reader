@@ -117,6 +117,8 @@ const { file } = runSourceCli(['read', ...sourceArgs, '--path', sourcePath], max
 | query-graph | `query-graph` + sourceArgs + `--path 项目相对路径`。查询已有局部与状态，缺图报 GRAPH_NOT_FOUND |
 | query-legends | `query-legends` + sourceArgs，可加 `--id 图例ID`。只读查询本图图例和使用文件，缺图报 GRAPH_NOT_FOUND |
 | validate-graph | `validate-graph` + sourceArgs。缺图报错，校验读取无写入 |
+| write-loop-cards | `write-loop-cards --project projectRoot --id 闭环ID --input 仓外JSON绝对路径`，整批校验后创建或修订当前卡片。 |
+| read-loop-cards | `read-loop-cards --project projectRoot --id 闭环ID`，返回 `result.id/path/source_commit/cards`；未制作时 `cards` 为 null。 |
 | open-reader / stop-reader | 按下文[启动与交付](#reader-launch)打开或停止独立的本机服务。 |
 | serve | `serve --project projectRoot`，可加 `--port 端口`。用户也可在自己的终端前台启动，打开 stdout 的私密 `url`，Ctrl+C 关闭。 |
 
@@ -253,3 +255,26 @@ const result = receive('revise-step', process.execPath, [cli, 'revise-step',
 ### 开关图例的读写
 
 依赖图用 `apply-graph` 按 id 增改或移除，`validate-graph` 检查最终引用，`query-legends` 返回该类型的原始字段。闭环用 `create-loop` 接受本图开关，`read-loop` 读回。两者的 `nodes` 为本图稳定节点身份，`edges` 为有向的 `{from,to}` 对；库用法的起点写作 `legend:<库 id>`。至少有一项目标。遇到错误按诊断的数组项和字段修正输入。制作样例见 [生成](generation.md)和[闭环](loops.md)。
+<a id="loop-cards"></a>
+
+## 闭环卡片输入
+
+先按[制作闭环卡片](loops.md#制作闭环卡片)核对已有步骤与写入许可。以下示例用于已有 `receive`、`normalize` 节点的合成答卷闭环。所有字段都是 JSON；保存后用上表读回命令复核。失败输出含字段路径及原因，例如 `$.trades[1].outputs[0]` 和 `CARD_REFERENCE`。
+
+```json
+{
+  "format": "aftertaste-loop-cards/v1",
+  "cards": [
+    {"id":"raw","name":"原始答卷","category":"输入","color":"theme","preview":"q_score: \"95\"","body":"示例输入\n\n```json\n{\"q_score\":\"95\",\"debug\":true}\n```"},
+    {"id":"record","name":"成绩记录","category":"成绩","color":"green","body":"分数转为数字 `95`。"},
+    {"id":"removed","name":"剔除字段","category":"审计","color":"red","body":"本次从答卷中分离了 `debug: true`。"}
+  ],
+  "initial_cards": [],
+  "trades": [
+    {"id":"issue","node":"receive","input":null,"outputs":["raw"]},
+    {"id":"split","node":"normalize","input":{"card":"raw","use":"consume"},"outputs":["record","removed"]}
+  ]
+}
+```
+
+可用颜色为 `theme`、`green`、`red`、`yellow`。修订已有卡集时也传完整对象。源码对照仍用 `read-loop` 的固定提交，卡片只保存 AI 编写的教学材料。

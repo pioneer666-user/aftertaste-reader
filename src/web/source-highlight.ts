@@ -41,7 +41,15 @@ let engine: ReturnType<typeof createHighlighterCore> | undefined;
 type SourcePart = { text: string; className: string | undefined };
 
 export async function highlightSource(sourcePath: string, sourceLines: readonly string[]): Promise<SourcePart[][] | undefined> {
-  const language = findLanguage(sourcePath);
+  return highlightLanguage(findLanguage(sourcePath), sourceLines);
+}
+
+export function highlightFence(language: string, lines: readonly string[]) {
+  const grammar = Object.hasOwn(bundledLanguages, language) ? language as BundledLanguage : findLanguage('card.' + language);
+  return highlightLanguage(grammar, lines);
+}
+
+async function highlightLanguage(language: BundledLanguage | null | undefined, sourceLines: readonly string[]) {
   if (!language) return;
 
   try {

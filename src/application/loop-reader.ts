@@ -26,6 +26,7 @@ export interface LoopRoute {
 
 export interface LoopCanvasReading extends LayoutReading {
   result: ReadingLoop;
+  cardsProblem?: ReaderProblem;
 }
 
 export class LoopReaderService {
@@ -105,7 +106,16 @@ export class LoopReaderService {
   async read(id: string): Promise<LoopCanvasReading> {
     const target = this.target(id);
     const graph = await this.graph(id);
-    return { ...await this.layouts.read(target, graph), result: await this.loops.readSources(graph.projectRoot, graph.loop) };
+    const reading: LoopCanvasReading = { ...await this.layouts.read(target, graph),
+      result: await this.loops.readSources(graph.projectRoot, graph.loop) };
+    try {
+      const cards = await this.loops.cardData(graph.projectRoot, graph.loop);
+      if (cards) reading.result.cards = cards;
+    } catch (error) {
+      if (!(error instanceof LoopError)) throw error;
+      reading.cardsProblem = { code: error.code, message: error.message, nextStep: error.nextStep, context: error.context };
+    }
+    return reading;
   }
 
   save(id: string, input: unknown) {
