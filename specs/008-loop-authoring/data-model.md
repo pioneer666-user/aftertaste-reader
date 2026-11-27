@@ -1,13 +1,13 @@
 # Data Model · 闭环 current
 
-alpha.2 的闭环成品为目标项目的 `docs/aftertaste/loops/<loop-id>/current/loop.json`，UTF-8，版本 `aftertaste-loop/v1`。循环 ID 为 1–64 个小写字母、数字和单连字符组成的分段名称，拒绝 Windows 设备名。项目内只创建新 ID。
+闭环成品位于目标项目的 `docs/aftertaste/loops/<loop-id>/current/loop.json`，UTF-8，格式为 `aftertaste-loop/v1`。闭环 ID 为 1–64 个小写字母、数字和单连字符组成的分段名称，拒绝 Windows 设备名。项目内只创建新 ID。
 
 | 成品字段 | 值和规则 |
 | --- | --- |
 | `format`、`id` | 版本及路径对应的闭环 ID。 |
 | `source_commit`、`project_prefix` | 完整 Git 提交和仓库内的项目相对前缀，根项目为空。源码位置由它们和节点的项目相对路径组成。 |
 | `title`、`goal`、`explanation` | 闭环标题、目标与独立串讲 Markdown。 |
-| `nodes` | 每节点含 `id`、`path`、`block_id`、`title`、`explanation`、可选 `hint` 和节点说明 `annotation`。程序补充 `block_explanation` 及对照块的 `lines:{start,end}`。纯讲解块无范围。不同节点可引用同一个块，用于不同教学步骤。 |
+| `nodes` | 每节点含 `id`、`path`、`title`、`explanation`，可选提示、节点说明及库用法。另按[步骤来源](#step-source)保存固定源码行段或原块快照。不同节点可讲同一处源码。 |
 | `entry`、`edges` | 入口节点 ID 与边列表。边含 `from`、`to`、`reason`，可选 `label`、`color` 遵循[共用标注规则](../004-dependency-graph/data-model.md#dependencygraph)，支持分支、汇合及环。各节点从入口可达。 |
 | `reading_order` | 每个节点 ID 恰好出现一次，允许独立于边方向安排读法。 |
 | `legends` | 本路线的开关定义及实际采用的库图例快照。库快照沿用 [图例结构](../004-dependency-graph/contracts/cli.md#库图例)，用法为本路线明确使用的参与文件。 |
@@ -16,9 +16,37 @@ alpha.2 的闭环成品为目标项目的 `docs/aftertaste/loops/<loop-id>/curre
 
 节点可附 `library_uses: [{id,reason,label?,color?}]`。每步每库唯一，ID 需已选且包含本步文件用法，reason 说明本步作用。缺省表示没有确定的步骤关联。
 
-两种 JSON 的教学字段均为非空文本。节点至少来自两个项目相对源码文件。节点 ID、起止节点和图例引用在各自命名空间内校验。源码范围来自有效文件文档，1 起始且含末行。创建输入不能提交替代范围、已存块正文或图例正文。
+输入和成品中的教学字段均为非空文本。节点至少来自两个项目相对源码文件。节点 ID、起止节点和图例引用在各自命名空间内校验。
 
-校验完毕后暂存并发布整目录。正式 ID 下无成品时读回失败；无法读某条固定源码时成品依旧可读，运行时为每个节点返回自己的状态与具体诊断。一次生成始终以实际读到并校验的各文档与图例为依据。
+校验完毕后暂存并发布整目录。正式 ID 下无成品时读回失败；无法读某条固定源码时成品依旧可读，运行时为每个节点返回自己的状态与具体诊断。
+
+<a id="step-source"></a>
+
+## D064 · 步骤来源
+
+同一份 `aftertaste-loop-input/v1` 草稿可以混用下列两种节点。每步都写 `explanation`，交代这段逻辑怎样影响本次问题的结果。工具把整图的固定版本记在根字段 `source_commit` 和 `project_prefix`。
+
+| 来源 | 输入节点在 `path` 外填写 | 成品中的来源字段 |
+| --- | --- | --- |
+| 直接引用源码 | `lines: {"start": 12, "end": 18}` | `path`、已核实的 `lines` |
+| 复用文件讲解块 | `block_id` | `path`、`block_id`、工具取得的 `block_explanation`。源码对照块另带原块的 `lines`，纯讲解块省略范围 |
+
+例如，下面是一个合成的直接引用节点。实际制作时先到目标提交核对路径、行号和判断。
+
+```json
+{
+  "id": "found",
+  "title": "查到已有收藏关系",
+  "path": "src/favorites.ts",
+  "lines": { "start": 12, "end": 18 },
+  "explanation": "查询命中后直接返回。沿这条分支，请求会在新增收藏关系之前结束。"
+}
+```
+
+- 输入的 `block_id` 和 `lines` 恰选一个；只有工具能向成品补入原块正文。显式块引用必须通过原文档、提交及块校验，失败定位到该引用。
+- `path` 沿用固定 Git 项目内的相对路径规则。行号为从 1 开始的安全整数，首尾均包含，允许只选一行。按该提交文本的实际物理行数验界，空文件无可引用行段。每步只需覆盖能解释该步骤的连续行段。
+- 成品有 `block_id` 时必须有原块快照；源码对照块此时同时有行号。直接来源必须有行号，省略块号与原块正文。现有合法块型 v1 草稿和成品可用原工具入口继续处理。含直接来源的新图由支持 D064 的版本读取。
+- 图例、示例路线、卡片、布局及步骤定位沿用现有身份。制作校验、读回与源码对照均从固定 Git 即时取源。成品只保存源码定位和教学内容。
 
 ## 同提交的步骤定位及修订
 
