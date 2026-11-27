@@ -68,7 +68,7 @@ function pointAtCard(event: PointerEvent) {
 }
 function beginPointer(event: PointerEvent) {
   if (event.pointerType === 'touch') { hoverNode.value = ''; focusNode.value = ''; }
-  if (!(event.target instanceof Element && event.target.closest('.loop-annotation, .loop-step-preview'))) startSelection(event);
+  if (!(event.target instanceof Element && event.target.closest('.loop-annotation, .loop-step-preview, .card-dispenser'))) startSelection(event);
 }
 function focusCard(event: FocusEvent) {
   focusNode.value = event.target instanceof Element && event.target.matches(':focus-visible') ? cardId(event.target) : '';
@@ -214,7 +214,6 @@ function setNote(id: string, open: boolean) {
   raisedNote.value = open ? id : '';
 }
 function selectCard(id: string, annotated: boolean) {
-  if (cardsOpen.value && cardTable.value?.issue(id)) return;
   if (annotated) setNote(id, true);
   selectDetail(id);
 }
@@ -1190,10 +1189,17 @@ onUnmounted(() => {
             <DependencyCard v-if="!loopId" :label="data.key" :kind="data.analysis" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)) }" :data-file="data.key" v-bind="memberAttributes(data.key)"
               :status="t(data.analysis === 'unreviewed' ? 'canvasReviewPending' : 'canvasReviewed')"
               :aria-pressed="selected === data.key" :data-box-selected="picked.has(data.key) || undefined" @click="selectDetail(data.key)" />
-            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)), 'card-source': cardsOpen && cardSources.has(data.key) }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
+            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)) }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
               :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation)">
               <small class="loop-node-number">{{ String(data.order + 1).padStart(2, '0') }}<template v-if="data.entry"> · {{ t('loopEntry') }}</template></small>
               <span>{{ data.label }}</span>
+            </button>
+            <button v-if="cardsOpen && active && !toolsCovered && cardSources.has(data.key)" type="button" class="card-dispenser nodrag nopan"
+              :aria-label="t('cardsDispense') + ' · ' + data.label" :title="t('cardsDispense')" :disabled="cardsBusy"
+              @pointerdown.stop @mousedown.stop @dblclick.stop @click.stop="cardTable?.issue(data.key)">
+              <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3h11A1.5 1.5 0 0 1 17 4.5V8M5 7.5h10M6 8v7.5A1.5 1.5 0 0 0 7.5 17h5a1.5 1.5 0 0 0 1.5-1.5V8M8.5 11h3"/>
+              </svg>
             </button>
             <LoopStepPreview v-if="loopId && previewStep === data.key" :id="flowId + '-step-preview'" :step-id="data.key"
               :explanation="data.step.explanation" :language="language" :leaving="previewLeaving"
