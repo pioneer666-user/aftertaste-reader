@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cli } from './dependency-canvas.mjs';
+import { applyGraphUpdate, cli } from './dependency-canvas.mjs';
 import { fixedArgs } from './loop-authoring.mjs';
 
 const source = {
@@ -22,7 +22,7 @@ const source = {
   ],
 };
 const nodes = [
-  ['receive', 'answer.mjs', '收到答卷', '答卷带来字符串分数和一次调用的调试标记。点这个节点取出原始答卷。'],
+  ['receive', 'answer.mjs', '收到答卷', '答卷带来字符串分数和一次调用的调试标记。打开闭环卡片，点节点左侧的出卡钮取出原始答卷。'],
   ['normalize', 'normalize.mjs', '规范化字段', '把分数转为数字。调试标记从答卷中分离，随另一份结果返回。'],
   ['publish', 'answer.mjs', '核验成绩', '从规范化后的记录读取分数，与及格线 60 比较，保留记录并生成回执。'],
   ['audit', 'answer.mjs', '收存调试记录', '将分离出的字段交给审计数组，成绩记录本身不再携带 debug。'],
@@ -91,6 +91,13 @@ export async function buildCardsProject(run) {
     await writeFile(path.join(current, name + '.md'), '<!-- aftertaste:document commit=' + commit + ' -->\n\n<!-- aftertaste:block id=' + node.block_id +
       ' lines=1-' + lines.length + ' -->\n' + nodes.filter(n => n.path === name).map(n => n.explanation).join('\n\n') + '\n<!-- aftertaste:end -->\n');
   }
+  await applyGraphUpdate({ projectRoot, commit }, {
+    register: Object.keys(source),
+    reviews: [
+      { path: 'answer.mjs', analysis: 'reviewed', dependencies: [{ path: 'normalize.mjs', reason: '调用 normalize，分离成绩记录和调试字段。' }] },
+      { path: 'normalize.mjs', analysis: 'reviewed', dependencies: [] },
+    ],
+  });
   const command = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], options)).result;
   const input = path.resolve(run, 'loop.json'), draft = path.resolve(run, 'input-cards.json');
   for (const id of ids) {

@@ -163,18 +163,22 @@ try {
     await clear();
     await draw('rearranged');
     const entry = await card(a).boundingBox(), library = await card(legendId).boundingBox();
+    const nodeDimensions = await card(a).evaluate(el => [el.offsetWidth, el.offsetHeight]);
+    const libraryDimensions = await card(legendId).evaluate(el => [el.offsetWidth, el.offsetHeight]);
+    assert.deepEqual(nodeDimensions, [228, 67]);
+    assert.deepEqual(libraryDimensions, [196, 61]);
     for (const box of [entry, library]) assert.ok(box.x >= area.x && box.x < area.x + area.width && box.y >= area.y && box.y < area.y + area.height);
     const p = result.positions;
-    assert.ok(p[legendId].x + 212 < p[a].x);
+    assert.ok(p[legendId].x + libraryDimensions[0] < p[a].x);
     if (loop) {
       const xs = [...new Set(Object.entries(p).filter(([id]) => id.startsWith('case-')).map(([,pt]) => pt.x))].sort((a,b) => a-b);
       assert.equal(xs.length, 3);
-      const mid = p.compare.y + 28;
+      const mid = p.compare.y + nodeDimensions[1] / 2;
       for (const x of [...new Set(Object.values(p).map(pt => pt.x))]) {
         const ys = Object.values(p).filter(pt => pt.x === x).map(pt => pt.y);
-        assert.equal((Math.min(...ys) + Math.max(...ys) + 56) / 2, mid);
+        assert.equal((Math.min(...ys) + Math.max(...ys) + nodeDimensions[1]) / 2, mid);
       }
-      const within = xs[1] - xs[0] - 212, between = p.compare.x - xs.at(-1) - 212;
+      const within = xs[1] - xs[0] - nodeDimensions[0], between = p.compare.x - xs.at(-1) - nodeDimensions[0];
       assert.ok(between > within && within > 0);
       report.bands = { libraryX: p[legendId].x, entryX: p.choose.x, categoryX: p.paths.x, caseColumns: xs, joinX: p.compare.x, mid, within, between };
       await saved(() => graph.getByRole('button', { name: '缩小画布', exact: true }).click());

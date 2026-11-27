@@ -8,7 +8,7 @@ import { buildCardsProject, cards } from '../fixtures/loop-cards.mjs';
 import { startTestReader, openReader } from '../fixtures/reader-session.mjs';
 import { chooseLoop } from './loop-controls.mjs';
 
-const base = path.join(repository, '.local/D061');
+const base = path.join(repository, '.local/D062');
 await mkdir(base, { recursive: true });
 const run = await mkdtemp(path.join(base, 'browser-'));
 const project = path.join(run, 'project');
@@ -35,6 +35,14 @@ try {
   browser = engine === 'firefox' ? await firefox.launch() : await chromium.launch({ channel: engine });
   console.log(engine, browser.version(), run);
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(() => {
+    window.cardTones = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      window.cardTones.push(this.type);
+      return start.apply(this, args);
+    };
+  });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   page.setDefaultTimeout(5500);
   const writes = [], errors = [];
@@ -42,18 +50,33 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const graph = page.locator('.loop-canvas:visible'), step = id => graph.locator('[data-step="' + id + '"]');
   const card = id => graph.locator('[data-token="' + id + '"]'), toggle = graph.locator('.cards-toggle');
+  const dispenser = graph.getByRole('button', { name: '出卡 · 收到答卷', exact: true });
   const popup = graph.locator('.card-dialog'), dialogText = () => popup.innerText();
   const held = () => graph.locator('.hung').evaluateAll(els => els.map(el => el.dataset.token).sort());
   const box = async item => { const b = await item.boundingBox(); assert.ok(b); return b; };
   const center = async item => { const b = await box(item); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-  async function drag(id, end, expectedMatch) {
+  async function drag(id, end, expectedMatch, onRope = false) {
     await card(id).click({ trial: true });
     const start = await center(card(id));
     await page.mouse.move(start.x, start.y); await page.mouse.down();
     await page.mouse.move(start.x + 12, start.y + 8, { steps: 3 });
     if (expectedMatch) await graph.locator('[data-match="' + expectedMatch + '"]').waitFor();
-    await page.mouse.move(end.x, end.y, { steps: 10 }); await page.mouse.up();
-    await page.waitForTimeout(420);
+    await page.mouse.move(end.x, end.y, { steps: 10 });
+    if (onRope) {
+      const marker = await center(graph.locator('.hang-target'));
+      assert.ok(Math.abs(marker.x - end.x) < 8);
+    }
+    const beforeRelease = onRope && await graph.locator('.cord').getAttribute('d');
+    await page.mouse.up();
+    if (onRope && !await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      await page.waitForFunction(before => [...document.querySelectorAll('.cord')].some(el =>
+        el.getBoundingClientRect().width && el.getAttribute('d') !== before), beforeRelease);
+    }
+    await page.waitForTimeout(1350);
+    if (onRope) {
+      const line = await graph.locator('.cord').getAttribute('d'), count = (await held()).length;
+      assert.ok(Math.abs(Number(line.split(' ')[3]) - (14 + 2 * (34 + count * 4.2))) < .05);
+    }
   }
   const give = async (id, node) => { await drag(id, await center(step(node)), node); await popup.waitFor(); };
   const close = () => popup.getByRole('button', { name: '取消', exact: true }).click();
@@ -71,14 +94,71 @@ try {
   };
   await openReader(page, reader.url + '#aftertaste-loop/answer/receive');
   await step('receive').waitFor(); await collapse();
+  const naturalSize = item => item.evaluate(el => [el.offsetWidth, el.offsetHeight]);
+  assert.deepEqual(await naturalSize(step('receive')), [228,72]);
+  assert.deepEqual(await naturalSize(step('normalize')), [228,67]);
+  const textSpacing = item => item.evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.paddingTop, css.paddingBottom, css.rowGap];
+  });
+  assert.deepEqual(await textSpacing(step('normalize')), ['11px','12px','4px']);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await dispenser.count(), 0);
   await toggle.click();
   assert.deepEqual(await held(), ['guide']);
-  await step('receive').click(); await step('receive').click();
+  await step('receive').click();
+  assert.equal(await graph.locator('.ground').count(), 0);
+  await graph.locator('.loop-reader-toggle').click();
+  assert.match(await graph.locator('.loop-step-explanation').innerText(), /字符串分数/);
+  await graph.locator('.loop-source-trigger').click();
+  assert.match(await page.locator('.loop-source-panel:visible').innerText(), /trace-7/);
+  await collapse(); await step('normalize').click();
+  // Seek the actual rendered flight so this check is independent of the machine's frame rate.
+  const launch = await dispenser.evaluate(async button => {
+    button.click();
+    await new Promise(requestAnimationFrame);
+    const paper = button.closest('.loop-canvas').querySelector('.ground[data-token=raw]');
+    const [flight] = paper.getAnimations();
+    const { delay, duration } = flight.effect.getTiming();
+    flight.pause();
+    function sample(time) {
+      flight.currentTime = time;
+      const box = paper.getBoundingClientRect();
+      return { y: box.y + box.height / 2, width: box.width, visibility: getComputedStyle(paper).visibility };
+    }
+    const waiting = sample(0), start = sample(delay + 1), middle = sample(delay + duration / 2);
+    const unavailable = paper.inert && getComputedStyle(paper, '::before').animationName === 'none';
+    flight.finish();
+    await new Promise(resolve => flight.addEventListener('finish', resolve, { once: true }));
+    const box = paper.getBoundingClientRect();
+    return { delay, duration, waiting, start, middle, unavailable, landed: !paper.inert, endY: box.y + box.height / 2 };
+  });
+  assert.equal(launch.delay, 145);
+  assert.equal(launch.duration, 440);
+  assert.equal(launch.waiting.visibility, 'hidden');
+  assert.ok(launch.unavailable && launch.landed);
+  assert.ok(launch.start.width < launch.middle.width * .7);
+  assert.ok(launch.middle.y < launch.start.y * .125 + launch.endY * .875 - 50);
+  const ripples = item => item.evaluate(el => ['::before','::after'].map(pseudo => {
+    const css = getComputedStyle(el, pseudo);
+    return [css.animationName, css.animationDelay];
+  }));
+  assert.deepEqual(await ripples(card('raw')), [['ground-ripple','0s'],['ground-ripple','0.65s']]);
+  await page.screenshot({ path: path.join(run, 'ground-ripple.png') });
+  await dispenser.click();
+  assert.equal(await dispenser.innerText(), '再出卡');
+  const sound = graph.getByRole('button', {name:'卡片音效'});
+  assert.ok(await page.evaluate(() => window.cardTones.length >= 2));
+  await sound.click();
+  const silent = await page.evaluate(() => window.cardTones.length);
+  await dispenser.click();
+  assert.equal(await page.evaluate(() => window.cardTones.length), silent);
+  await sound.click();
+  assert.equal(await step('normalize').getAttribute('aria-pressed'), 'true');
   await graph.locator('.ground[data-token=raw]').waitFor();
   await toggle.click(); assert.equal(await card('raw').isVisible(), false); await toggle.click();
   await chooseLoop(page, 'practice'); await toggle.click(); assert.equal(await card('raw').count(), 0);
-  await step('receive').click(); await card('raw').click();
+  await dispenser.click(); await card('raw').click();
   await page.waitForTimeout(420);
   await give('raw','normalize');
   assert.match(await popup.locator('[data-face=raw]').innerText(), /原始分数来自表单文本/);
@@ -91,13 +171,22 @@ try {
   assert.equal(await page.evaluate(() => window.cardCopyResult), 'if ready:\n    print(1)\nprint(2)\n');
   await close();
   await chooseLoop(page, 'answer'); assert.equal(await graph.locator('.ground[data-token=raw]').count(), 1);
-  const rope = await box(graph.locator('.cards-rope'));
-  await drag('raw', { x: rope.x + 4, y: rope.y + 7 });
+  await graph.locator('.cards-rope').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  const rope = await box(graph.locator('.hang-track'));
+  assert.ok(rope.width >= 730 && rope.width <= 733);
+  assert.deepEqual(await card('guide').evaluate(el => [el.offsetWidth, el.offsetHeight]), [122,58]);
+  await drag('raw', { x: rope.x, y: rope.y + 14 }, undefined, true);
   assert.deepEqual(await held(), ['guide','raw']);
-  await drag('raw', { x: rope.x + rope.width - 2, y: rope.y + 7 });
+  assert.match(await card('raw').getAttribute('style'), /left: 0%/);
+  await drag('raw', { x: rope.x + rope.width * .73, y: rope.y + 7 }, undefined, true);
+  await drag('raw', { x: rope.x + rope.width, y: rope.y + 14 }, undefined, true);
   const slot = await card('raw').getAttribute('style');
   assert.match(slot, /100%/); await drag('raw', { x: 1100, y: 650 }, 'normalize');
   await drag('raw', await center(step('receive')), 'normalize');
+  assert.equal(await card('raw').getAttribute('style'), slot);
+  await toggle.click(); assert.equal(await dispenser.count(), 0); await toggle.click();
+  await page.waitForFunction(expected => [...document.querySelectorAll('.hung[data-token=raw]')].some(el =>
+    el.getBoundingClientRect().width && el.getAttribute('style') === expected), slot);
   assert.equal(await card('raw').getAttribute('style'), slot);
   await card('raw').hover(); assert.match(await card('raw').innerText(), /q_score: "95"/);
   await page.screenshot({ path: path.join(run, 'rope.png') });
@@ -148,19 +237,42 @@ try {
   await arrow.evaluate(button => { button.click(); button.click(); });
   await popup.waitFor({ state: 'hidden' }); await page.waitForTimeout(430);
   assert.deepEqual(await held(), ['guide','record','removed']);
+  await page.mouse.move(1050, 370); await page.waitForTimeout(900);
+  await page.screenshot({ path: path.join(run, 'three-hung.png') });
   await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await checkCenters();
   assert.notEqual(await icon.locator('path').getAttribute('d'), splitShape); await arrow.click();
   await page.waitForTimeout(430); assert.deepEqual(await held(), ['guide','receipt','record','removed']);
   await give('removed','audit'); assert.match(await dialogText(), /debug 已进入 audit 数组/); await checkCenters(); await accept();
-  await step('receive').click(); await graph.locator('.ground[data-token=raw]').waitFor(); await card('raw').click();
+  await dispenser.click(); await graph.locator('.ground[data-token=raw]').waitFor(); await card('raw').click();
   await chooseLoop(page, 'practice'); assert.deepEqual(await held(), ['guide','raw']);
   await chooseLoop(page, 'plain'); await step('receive').waitFor(); assert.equal(await toggle.count(), 0);
   await chooseLoop(page, 'answer'); assert.deepEqual(await held(), ['guide','raw','receipt','record']);
   await page.reload(); await toggle.waitFor(); await collapse(); assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
   await toggle.click(); assert.deepEqual(await held(), ['guide']);
-  await page.locator('[popovertarget=reader-theme-menu]').click(); await page.locator('[data-theme-choice=black]').click();
+  const accents = new Set(), category = await card('guide').evaluate(el => getComputedStyle(el, '::before').backgroundImage);
+  for (const theme of ['white', 'blue', 'black']) {
+    await page.locator('[popovertarget=reader-theme-menu]').click(); await page.locator('[data-theme-choice=' + theme + ']').click();
+    const cord = await graph.locator('.cord').evaluate(el => getComputedStyle(el).stroke);
+    assert.equal(await dispenser.evaluate(el => getComputedStyle(el).color), cord);
+    assert.equal(await card('guide').evaluate(el => getComputedStyle(el.querySelector('.token-meta i')).backgroundColor), 'rgb(170, 122, 32)');
+    assert.match(category, /radial-gradient/);
+    accents.add(cord);
+    await page.screenshot({ path: path.join(run, theme + '-rope.png') });
+  }
+  assert.ok(accents.size >= 2);
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 970, height: 630 });
-  await step('receive').click(); await card('raw').click(); await give('raw','normalize');
+  await dispenser.focus(); await page.keyboard.press('Space');
+  assert.deepEqual(await ripples(card('raw')), [['none','0s'],['none','0s']]);
+  await card('raw').press('Enter');
+  const paperStyle = await card('raw').evaluate(button => {
+    const bead = getComputedStyle(button,'::before');
+    return [bead.width, bead.height, bead.borderRadius, getComputedStyle(button.querySelector('.token-paper')).borderTopWidth,
+      button.matches(':focus-visible'), getComputedStyle(button).outlineStyle, getComputedStyle(button.querySelector('b')).textDecorationLine];
+  });
+  assert.deepEqual(paperStyle, ['12px','12px','50%','0px',true,'none','underline']);
+  const narrowRope = await box(graph.locator('.hang-track'));
+  await drag('raw', {x: narrowRope.x + 4, y: narrowRope.y + 7}, undefined, true);
+  await give('raw','normalize');
   assert.equal(await icon.evaluate(el => el.getAnimations().length), 0);
   const bounds = await box(popup);
   assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 970 && bounds.y + bounds.height <= 630);
@@ -179,6 +291,7 @@ try {
   assert.ok(footer.y + footer.height <= 630);
   await page.keyboard.press('Escape'); await popup.waitFor({state: 'hidden'}); await collapse();
   assert.deepEqual(writes, []); assert.deepEqual(await snapshot(), initial);
+  await give('raw','normalize'); await accept();
   await toggle.click(); await step('normalize').click();
   if (await graph.locator('.loop-reader-toggle').getAttribute('aria-expanded') !== 'true') await graph.locator('.loop-reader-toggle').click();
   await graph.locator('.loop-source-trigger').click();
@@ -193,8 +306,21 @@ try {
   assert.ok(await page.evaluate(() => !!document.elementFromPoint(760,390)?.closest('.vue-flow__pane')));
   await page.mouse.move(760,390); await page.mouse.down(); await page.mouse.move(820,415,{steps:8}); await page.mouse.up();
   assert.notEqual(await transform.getAttribute('style'), beforePan);
+  const beforeMove = await center(step('receive'));
+  await page.mouse.move(beforeMove.x, beforeMove.y); await page.mouse.down();
+  await page.mouse.move(beforeMove.x + 48, beforeMove.y + 56, {steps: 8}); await page.mouse.up();
+  assert.ok((await center(step('receive'))).y > beforeMove.y + 35);
+  await dispenser.click(); await graph.locator('.ground[data-token=raw]').waitFor();
+  const side = await box(dispenser), body = await box(step('receive'));
+  assert.ok(side.x + side.width <= body.x && Math.abs(side.y + side.height / 2 - body.y - body.height / 2) < 3);
+  await page.getByRole('button', {name:'文件依赖图', exact:true}).click();
+  const dependencyCard = page.locator('[data-file="normalize.mjs"]:visible');
+  assert.deepEqual(await naturalSize(dependencyCard), [228,67]);
+  assert.deepEqual(await textSpacing(dependencyCard), ['11px','12px','4px']);
+  await dependencyCard.click();
+  await page.screenshot({path:path.join(run,'dependency.png')});
   assert.deepEqual(errors, []);
-  console.log('SC-017 completed; project bytes and write requests verified before intentional canvas navigation.');
+  console.log('SC-017–019 completed; project bytes and write requests verified before intentional canvas navigation.');
 } catch (error) {
   if (page) await page.screenshot({ path: path.join(run, 'failure.png') });
   throw error;

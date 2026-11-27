@@ -3,7 +3,7 @@ export type Language = 'zh-CN' | 'en';
 const chinese: Record<string, string> = {
   loopCards: '闭环卡片', cardsCopy: '复制卡片内容', cardsConsume: '交出', cardsShow: '出示后保留', cardsReceive: '所得', cardsDestination: '去向',
   cardsConfirm: '确认交换', cardsCancel: '取消', cardsFull: '展开全文', cardsLess: '收起全文', cardsClose: '关闭', cardsHand: '手牌',
-  cardsIssue: '取卡', cardsMatch: '可交换',
+  cardsDispense: '出卡', cardsDealAgain: '再出卡', cardSounds: '卡片音效', cardsIssue: '取卡', cardsMatch: '可交换',
   brand: '回味', title: '源码对照阅读', files: '文件讲解', refresh: '刷新资料',
   pageNavigation: '页面导航',
   historyBack: '后退', historyForward: '前进',
@@ -157,7 +157,7 @@ const chinese: Record<string, string> = {
 const english: Record<string, string> = {
   loopCards: 'Loop cards', cardsCopy: 'Copy card content', cardsConsume: 'Give up', cardsShow: 'Show and keep', cardsReceive: 'Receive', cardsDestination: 'Destination',
   cardsConfirm: 'Confirm exchange', cardsCancel: 'Cancel', cardsFull: 'Read more', cardsLess: 'Show less', cardsClose: 'Close', cardsHand: 'Hand',
-  cardsIssue: 'Pick up', cardsMatch: 'Exchange here',
+  cardsDispense: 'Deal card', cardsDealAgain: 'Deal again', cardSounds: 'Card sounds', cardsIssue: 'Pick up', cardsMatch: 'Exchange here',
   pageNavigation: 'Pages',
   historyBack: 'Back', historyForward: 'Forward',
   openLoopCatalog: 'Open loop catalog', closeLoopCatalog: 'Close loop catalog', loopCatalog: 'Loop catalog',

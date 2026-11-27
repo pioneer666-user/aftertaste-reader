@@ -12,7 +12,8 @@ export interface CanvasLayout {
   expanded?: string[];
 }
 
-export const nodeSize = { width: 212, height: 56 };
+export const nodeSize = { width: 228, height: 67 };
+export const librarySize = { width: 196, height: 61 };
 export const minZoom = 0.25;
 export const maxZoom = 2;
 const coordinateLimit = 1e9;
@@ -191,7 +192,7 @@ function layeredPositions(ids: readonly string[], relations: LayoutRelations) {
   const annotated = new Set(relations.annotatedSteps);
   const columns: { ids: string[]; x: number; offsets: number[]; span: number }[] = [];
   let tallest = 0, widest = 1, x = 72;
-  const pitch = 82, within = 32, between = 108;
+  const pitch = nodeSize.height + 26, within = 32, between = 108;
   for (const [, band] of [...bands].sort(([a], [b]) => a - b)) {
     const count = Math.ceil(band.length / maxRows);
     widest = Math.max(widest, count);

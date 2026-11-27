@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alignBounds } from '../../dist/core/canvas-alignment.js';
-import { defaultLayout, groupBounds, moveMembers, reconcileLayout, rearrange, updateGroup, parseLayout } from '../../dist/core/canvas-layout.js';
+import { defaultLayout, groupBounds, moveMembers, nodeSize, reconcileLayout, rearrange, updateGroup, parseLayout } from '../../dist/core/canvas-layout.js';
 
 const a = 'src/a.mjs';
 const b = 'src/b.mjs';
@@ -105,12 +105,12 @@ test('多列图例、入口、18 个分支和汇合点各层居中，分列不�
     const bands = [libraries.map(lib => lib.id), roots, middle, ['join']].filter(b => b.length);
     assert.equal(xs(middle).length, 3);
     assert.equal(xs(bands[0])[0], 72);
-    const midline = p.join.y + 28;
+    const midline = p.join.y + nodeSize.height / 2;
     for (const [i, band] of bands.entries()) {
       for (const x of xs(band)) {
         const ys = band.filter(id => p[id].x === x).map(id => p[id].y).sort((a, b) => a - b);
-        assert.equal((ys[0] + ys.at(-1) + 56) / 2, midline);
-        assert.ok(ys.every((y, row) => !row || y - ys[row - 1] > 56));
+        assert.equal((ys[0] + ys.at(-1) + nodeSize.height) / 2, midline);
+        assert.ok(ys.every((y, row) => !row || y - ys[row - 1] > nodeSize.height));
       }
       if (i) assert.ok(xs(band)[0] - xs(bands[i - 1]).at(-1) - 212 > xs(middle)[1] - xs(middle)[0] - 212);
     }
