@@ -6,8 +6,22 @@ import { renderMarkdown } from './markdown.js';
 import { highlightFence } from './source-highlight.js';
 
 const props = defineProps<{ card: LoopCard; language: Language; full?: boolean }>();
-const html = ref(''), body = ref<HTMLElement>(), expanded = ref(false), clipped = ref(false);
+const html = ref(''), content = ref<HTMLElement>(), expanded = ref(false), long = ref(false);
 const markup = computed(() => renderMarkdown(props.card.body));
+const previewInBody = computed(() => {
+  const preview = props.card.preview?.trim();
+  if (!preview) return false;
+  const template = document.createElement('template');
+  template.innerHTML = markup.value;
+  if ([...template.content.children].some(block => block.textContent?.trim() === preview)) return true;
+  // The same JSON field may be written without quotes around its name in a preview.
+  return [...template.content.querySelectorAll('code.language-json')].some(code =>
+    code.textContent?.split('\n').some(line => {
+      const field = line.trim().replace(/,$/u, '');
+      return field === preview || field.replace(/^"(\w+)"\s*:/u, '$1:') === preview;
+    }));
+});
+const previewOnly = computed(() => !props.full && long.value && !expanded.value && !!props.card.preview);
 watch(markup, async (raw, _, cleanup) => {
   html.value = raw;
   let current = true;
@@ -32,21 +46,24 @@ watch(markup, async (raw, _, cleanup) => {
   if (current) html.value = template.innerHTML;
 }, { immediate: true });
 watchEffect(cleanup => {
-  const element = body.value;
-  if (!element || !element.firstElementChild) return;
-  const observer = new ResizeObserver(() => { clipped.value = element.scrollHeight > element.clientHeight + 1; });
+  const element = content.value;
+  if (!element || props.full) return;
+  const observer = new ResizeObserver(() => {
+    long.value = element.offsetHeight > 8 * parseFloat(getComputedStyle(element).lineHeight) + 1;
+  });
   observer.observe(element);
-  observer.observe(element.firstElementChild);
   cleanup(() => observer.disconnect());
 }, { flush: 'post' });
 </script>
 
 <template>
   <article class="trade-face" :data-color="card.color" :data-face="card.id">
-    <small>{{ card.category }}</small><strong>{{ card.name }}</strong>
-    <div v-if="card.preview" class="face-value">{{ card.preview }}</div>
-    <div ref="body" class="card-prose" :class="{ limited: !full && !expanded }"><div v-html="html"></div></div>
-    <button v-if="!full && (clipped || expanded)" type="button" class="face-expand" :aria-expanded="expanded"
+    <header class="face-heading"><strong>{{ card.name }}</strong><small>{{ card.category }}</small></header>
+    <div v-if="card.preview && (full || previewOnly || !previewInBody)" class="face-value">{{ card.preview }}</div>
+    <div class="card-prose" :class="{ limited: !full && !expanded, 'preview-only': previewOnly }" :inert="previewOnly">
+      <div ref="content" v-html="html"></div>
+    </div>
+    <button v-if="!full && (long || expanded)" type="button" class="face-expand" :aria-expanded="expanded"
       @click="expanded = !expanded">{{ translate(language, expanded ? 'cardsLess' : 'cardsFull') }}</button>
   </article>
 </template>
