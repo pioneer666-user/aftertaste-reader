@@ -158,3 +158,23 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 - [x] T043 [US6] 在 `src/web/LoopCards.vue` 实现紧凑挂绳、吐卡、拾取、自由挂位及手牌状态（FR-017、018）。
 - [x] T044 [US6] 在 `src/web/LoopTrade.vue` 和 `src/web/LoopCardFace.vue` 实现节点旁同屏对照、交出或保留、逐卡展开及整体确认（FR-019）。
 - [x] T045 [US6] 用 `tests/browser/loop-cards.mjs` 实走 SC-017、旧图、隔离、预览、源码、平移缩放及桌面主题。更新 `docs/usage/file-reader.md`，按 D060 任务回执交固定候选和作者入口。
+
+## D064 · User Story 1 增量（P1）
+
+**Goal** 从闭环目录或交付入口打开同一幅图，按步骤读解释与可用的固定源码。
+
+**Independent Test** 使用 008 A19b 生成的零讲解图和混合图，在桌面重开并切换三种步骤，核对来源信息及复制身份。
+
+### Tests for User Story 1
+
+- [x] T046 [US1] 在 `tests/browser/loop-source-ranges.mjs` 覆盖目录重开、固定源码、混合来源、缺源诊断和按步绑定（FR-003、A19b）。
+
+### Implementation for User Story 1
+
+- [x] T047 [US1] 在 `src/web/LoopReading.vue` 按实际快照显示原块折叠项。核 `src/application/loop-reader.ts` 与画布取源、目录和步骤身份（FR-001、003）。
+
+### Polish & Cross-Cutting Concerns
+
+- [ ] T048 从固定构建运行桌面候选，将起读步骤、重开入口与验证结果写入 `docs/work/2026/11/D064-loop-source-ranges/handoff.md`。
+
+**Dependencies & Execution Order** 复用前序基础阶段，直接来源成品来自 008 T019、T020。T046 固定预期后办理 T047，最后验证 T048。

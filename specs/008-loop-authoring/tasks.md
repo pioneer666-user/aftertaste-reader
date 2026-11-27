@@ -93,3 +93,25 @@ T006 编辑 Skill 路由和教学指导时，T004 可以单独编辑用例。两
 - [x] T015 [US6] 在 `src/core/loop-cards.ts` 实现格式、引用、规则和字段诊断；在 `src/adapters/loop-store.ts` 和 `src/adapters/replace-current.ts` 实现整批保存（FR-012）。
 - [x] T016 [US6] 接通 `src/application/loops.ts`、`src/cli/main.ts` 及 `skills/aftertaste-reader/references/` 的制作、修订、读回与固定源码对照。
 - [x] T017 [US6] 用 `tests/fixtures/loop-cards.mjs` 及 `tests/integration/loop-cards.test.mjs` 校验新旧成果、失败保全和串行 CLI 制作（SC-012）。此结果是 009 D060 试读的输入。
+
+## D064 · User Story 7（P1）
+
+**Goal** 项目只有 Git 源码时，也能从一个问题生成可重读的跨文件闭环。
+
+**Independent Test** 从两文件项目走通创建与两种读回，再用部分讲解项目验证混用及失败后同 ID 重试。
+
+### Tests for User Story 7
+
+- [x] T018 [US7] 在 `tests/integration/loop-source-ranges.test.mjs` 与 `tests/fixtures/loop-source-ranges.mjs` 覆盖零讲解、混合来源、错误保全、固定版本和同提交修订（A19b、SC-013）。
+
+### Implementation for User Story 7
+
+- [x] T019 [US7] 在 `src/core/loops.ts` 区分草稿来源与成品字段，保留合法块型 v1 校验（FR-002、004、006）。
+- [x] T020 [US7] 在 `src/application/loops.ts` 接通固定 Git 行段、可选库校验及双格式读回，核 `src/application/revisions.ts` 与 CLI 调用（FR-004、005、006、010）。
+- [x] T021 [US7] 在 `skills/aftertaste-reader/SKILL.md`、`references/loops.md`、`references/tools.md`、`docs/usage/generation-skill.md` 和 `docs/usage/file-reader.md` 衔接首次选路线、讲法、Git 可见性及读回交付，并在 `tests/skills/generation.md` 补阅读路径（FR-001、002、003）。
+
+### Polish & Cross-Cutting Concerns
+
+- [x] T022 按 `specs/008-loop-authoring/quickstart.md` 用 `.local/D064/<run-id>/` 复跑零讲解试读，保留实际操作和固定候选入口。
+
+**Dependencies & Execution Order** 复用前序基础阶段。T018 先观察旧行为，T019 先于 T020。T020、T021 完成后走 T022 和 009 的桌面验收。串行验证。

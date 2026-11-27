@@ -265,7 +265,7 @@ onUnmounted(() => window.clearTimeout(closeTimer));
         </li>
       </ul>
     </section>
-    <details :key="step.id" class="loop-original">
+    <details v-if="step.block_explanation" :key="step.id" class="loop-original">
       <summary>{{ t('loopOriginal') }}</summary>
       <div class="markdown" v-html="renderMarkdown(step.block_explanation)"></div>
     </details>

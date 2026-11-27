@@ -1,7 +1,7 @@
 import { edgeAnnotationKeys, readEdgeAnnotation, type EdgeAnnotation } from './edge-annotation.js';
 import { GraphError, checkSwitchTargets, isLegendId, isLibrary, isSwitchDefinition, legendKey, parseLegends, readSwitch } from './dependency-graph.js';
 import type { GraphLegend, SwitchLegend } from './dependency-graph.js';
-import { readRange } from './document-blocks.js';
+import { isDocumentBlockId, readRange } from './document-blocks.js';
 import type { LineRange } from './document-blocks.js';
 import { isSourcePath } from './source-path.js';
 
@@ -23,7 +23,6 @@ export class LoopError extends Error {
 interface LoopNode {
   id: string;
   path: string;
-  block_id: string;
   title: string;
   explanation: string;
   hint?: string;
@@ -31,10 +30,10 @@ interface LoopNode {
   library_uses?: ({ id: string; reason: string } & EdgeAnnotation)[];
 }
 
-export interface SavedNode extends LoopNode {
-  block_explanation: string;
-  lines?: LineRange;
-}
+type BlockReference = { block_id: string };
+type RangeReference = { lines: LineRange; block_id?: never; block_explanation?: never };
+type InputNode = LoopNode & (BlockReference & { lines?: never } | RangeReference);
+export type SavedNode = LoopNode & (BlockReference & { block_explanation: string; lines?: LineRange } | RangeReference);
 
 interface LegendSelection {
   id: string;
@@ -58,7 +57,7 @@ interface Route<Node> {
   reading_order: string[];
 }
 
-export interface LoopInput extends Route<LoopNode> {
+export interface LoopInput extends Route<InputNode> {
   legends: (LegendSelection | SwitchLegend)[];
 }
 
@@ -79,7 +78,8 @@ export function isLoopId(value: unknown): value is string {
 }
 
 const routeKeys = ['title', 'goal', 'explanation', 'entry', 'nodes', 'edges', 'reading_order'];
-const nodeKeys = ['id', 'path', 'block_id', 'title', 'explanation'];
+const nodeKeys = ['id', 'path', 'title', 'explanation'];
+const optionalNodeKeys = ['annotation', 'hint', 'library_uses', 'block_id', 'lines'];
 
 export class Fields {
   constructor(private readonly code: 'LOOP_INPUT_INVALID' | 'LOOP_INVALID' | 'LOOP_CARDS_INPUT_INVALID' | 'LOOP_CARDS_INVALID',
@@ -121,7 +121,6 @@ export class Fields {
 function readNode(data: Record<string, unknown>, v: Fields, field: string): LoopNode {
   if (!isNodeId(data.id)) v.fail(field + '.id', 'ID');
   if (!isSourcePath(data.path)) v.fail(field + '.path', 'PATH');
-  if (typeof data.block_id !== 'string' || !/^[a-z0-9]{8}$/u.test(data.block_id)) v.fail(field + '.block_id', 'BLOCK_ID');
   const seen = new Set<string>();
   const uses = Object.hasOwn(data, 'library_uses') ? v.array(data.library_uses, field + '.library_uses').map((value, index) => {
     const location = field + '.library_uses[' + index + ']';
@@ -130,10 +129,21 @@ function readNode(data: Record<string, unknown>, v: Fields, field: string): Loop
     v.unique(seen, use.id, location + '.id');
     return { id: use.id, reason: v.text(use.reason, location + '.reason'), ...v.annotation(use, location) };
   }) : undefined;
-  return { ...(uses && { library_uses: uses }), id: data.id, path: data.path, block_id: data.block_id,
+  return { ...(uses && { library_uses: uses }), id: data.id, path: data.path,
     title: v.text(data.title, field + '.title'), explanation: v.text(data.explanation, field + '.explanation'),
     ...(Object.hasOwn(data, 'annotation') ? { annotation: v.text(data.annotation, field + '.annotation') } : {}),
     ...(Object.hasOwn(data, 'hint') ? { hint: v.text(data.hint, field + '.hint') } : {}) };
+}
+
+function nodeBlockId(data: Record<string, unknown>, v: Fields, field: string): string {
+  if (!isDocumentBlockId(data.block_id)) v.fail(field + '.block_id', 'BLOCK_ID');
+  return data.block_id;
+}
+
+function nodeLines(data: Record<string, unknown>, v: Fields, field: string): LineRange {
+  const lines = readRange(data.lines);
+  if (!lines) v.fail(field + '.lines', 'RANGE');
+  return lines;
 }
 
 function readRoute<Node extends LoopNode>(data: Record<string, unknown>, v: Fields,
@@ -212,7 +222,13 @@ export function parseLoopInput(value: unknown): LoopInput {
   const v: Fields = new Fields('LOOP_INPUT_INVALID');
   const data = v.object(value, ['format', ...routeKeys], ['legends', 'examples'], '$');
   if (data.format !== loopInputFormat) v.fail('$.format', 'FORMAT');
-  const route = readRoute(data, v, (value, field) => readNode(v.object(value, nodeKeys, ['annotation', 'hint', 'library_uses'], field), v, field));
+  const route = readRoute<InputNode>(data, v, (value, field) => {
+    const node = v.object(value, nodeKeys, optionalNodeKeys, field);
+    const hasBlock = Object.hasOwn(node, 'block_id');
+    if (hasBlock === Object.hasOwn(node, 'lines')) v.fail(field, 'SOURCE_CHOICE');
+    const common = readNode(node, v, field);
+    return hasBlock ? { ...common, block_id: nodeBlockId(node, v, field) } : { ...common, lines: nodeLines(node, v, field) };
+  });
   const participants = new Set(route.nodes.map(node => node.path));
   const ids = new Set<string>();
   const legends = Object.hasOwn(data, 'legends') ? v.array(data.legends, '$.legends').map((value, index) => {
@@ -253,11 +269,15 @@ export function parseSavedLoop(raw: string, id: string): SavedLoop {
   }
   if (data.project_prefix !== '' && !isSourcePath(data.project_prefix)) v.fail('$.project_prefix', 'PATH');
   const route = readRoute<SavedNode>(data, v, (value, field) => {
-    const node = v.object(value, [...nodeKeys, 'block_explanation'], ['annotation', 'hint', 'lines', 'library_uses'], field);
-    const lines = readRange(node.lines);
-    if (Object.hasOwn(node, 'lines') && !lines) v.fail(field + '.lines', 'RANGE');
-    return { ...readNode(node, v, field), block_explanation: v.text(node.block_explanation, field + '.block_explanation'),
-      ...(lines ? { lines } : {}) };
+    const node = v.object(value, nodeKeys, [...optionalNodeKeys, 'block_explanation'], field);
+    const common = readNode(node, v, field);
+    if (Object.hasOwn(node, 'block_id')) {
+      return { ...common, block_id: nodeBlockId(node, v, field),
+        block_explanation: v.text(node.block_explanation, field + '.block_explanation'),
+        ...(Object.hasOwn(node, 'lines') ? { lines: nodeLines(node, v, field) } : {}) };
+    }
+    if (Object.hasOwn(node, 'block_explanation')) v.fail(field + '.block_explanation', 'UNEXPECTED_BLOCK_EXPLANATION');
+    return { ...common, lines: nodeLines(node, v, field) };
   });
   let legends: GraphLegend[];
   try { legends = parseLegends(data.legends, new Set(route.nodes.map(node => node.path))); }
