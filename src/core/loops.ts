@@ -9,7 +9,8 @@ export const loopInputFormat = 'aftertaste-loop-input/v1';
 export const loopFormat = 'aftertaste-loop/v1';
 
 type LoopErrorCode = 'LOOP_INPUT_INVALID' | 'LOOP_INPUT_READ_FAILED' | 'LOOP_BLOCK_INVALID' | 'LOOP_LEGEND_INVALID' |
-  'LOOP_EXISTS' | 'LOOP_INVALID' | 'LOOP_NOT_FOUND' | 'LOOP_PATH_UNSAFE' | 'LOOP_READ_FAILED' | 'LOOP_WRITE_FAILED' | 'LOOP_LIST_FAILED';
+  'LOOP_EXISTS' | 'LOOP_INVALID' | 'LOOP_NOT_FOUND' | 'LOOP_PATH_UNSAFE' | 'LOOP_READ_FAILED' | 'LOOP_WRITE_FAILED' | 'LOOP_LIST_FAILED' |
+  'LOOP_CARDS_INPUT_INVALID' | 'LOOP_CARDS_INVALID';
 
 export class LoopError extends Error {
   constructor(public readonly code: LoopErrorCode, message: string, public readonly nextStep: string,
@@ -80,11 +81,15 @@ export function isLoopId(value: unknown): value is string {
 const routeKeys = ['title', 'goal', 'explanation', 'entry', 'nodes', 'edges', 'reading_order'];
 const nodeKeys = ['id', 'path', 'block_id', 'title', 'explanation'];
 
-class Fields {
-  constructor(private readonly code: 'LOOP_INPUT_INVALID' | 'LOOP_INVALID', private readonly artifactPath?: string) {}
+export class Fields {
+  constructor(private readonly code: 'LOOP_INPUT_INVALID' | 'LOOP_INVALID' | 'LOOP_CARDS_INPUT_INVALID' | 'LOOP_CARDS_INVALID',
+    private readonly artifactPath?: string) {}
 
   fail(field: string, reason: string): never {
-    throw new LoopError(this.code, '闭环字段无效。', '按闭环契约核对字段和引用，再重试。', { field, reason, ...(this.artifactPath && { path: this.artifactPath }) });
+    const subject = this.code.startsWith('LOOP_CARDS_') ? '闭环卡片' : '闭环';
+    throw new LoopError(this.code, subject + '字段无效。', '按' + subject + '契约核对字段和引用，再重试。', {
+      field, reason, ...(this.artifactPath && { path: this.artifactPath }),
+    });
   }
 
   object(value: unknown, required: string[], optional: string[], field: string): Record<string, unknown> {

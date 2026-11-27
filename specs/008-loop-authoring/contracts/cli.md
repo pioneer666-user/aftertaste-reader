@@ -40,3 +40,9 @@ create-loop 的 nodes[i].annotation 接受可选非空 Markdown 字符串。read
 ## D054
 
 见[本批数据模型](../data-model.md#d054)。从安装包制作并用 JSON、Markdown 读回顺序和前提。无示例仍可读，失效步骤、跳边或逆向引用指出输入位置，失败不发布。
+
+## D060 · 卡片制作和读回
+
+- `write-loop-cards --project <绝对路径> --id <闭环ID> --input <UTF-8 JSON 绝对路径>` 校验并整批保存 [卡片文件](../data-model.md#card-authoring)。已有闭环才可使用；同 ID 追加或修订卡片时仍提交全批。
+- `read-loop-cards --project <绝对路径> --id <闭环ID>` 读回。两条命令成功均返回 `result`，含 `id`、`path`、`source_commit` 与 `cards`。无卡时 `cards: null`，继续用 `read-loop` 查步骤和固定源码。
+- 草稿错误返回 `LOOP_CARDS_INPUT_INVALID`，成品错误返回 `LOOP_CARDS_INVALID`，上下文含路径、字段、原因。写入使用资料路径 `staging: "file"`，失败保留当前成果。

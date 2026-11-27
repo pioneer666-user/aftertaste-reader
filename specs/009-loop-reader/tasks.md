@@ -151,3 +151,10 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 
 - [x] T040 [US5] 在 `src/web/DependencyCanvas.vue`、`src/web/LoopStepPreview.vue` 展示 FR-016 的 Markdown 气泡，保留键盘、注释和原有选步操作。
 - [x] T041 [US5] 在 `tests/browser/loop-step-preview.mjs` 用安装包订单图走通 SC-016，检查气泡位置、进入停留退出、切例与抛错步、长文和共享画布。
+
+## D060 · Phase 2 / User Story 6
+
+- [x] T042 [US6] 在 `src/application/loop-reader.ts` 和 `src/web/DependencyCanvas.vue` 接入可选卡片资料及诊断，依赖 008 T015。
+- [x] T043 [US6] 在 `src/web/LoopCards.vue` 实现紧凑挂绳、吐卡、拾取、自由挂位及手牌状态（FR-017、018）。
+- [x] T044 [US6] 在 `src/web/LoopTrade.vue` 和 `src/web/LoopCardFace.vue` 实现节点旁同屏对照、交出或保留、逐卡展开及整体确认（FR-019）。
+- [x] T045 [US6] 用 `tests/browser/loop-cards.mjs` 实走 SC-017、旧图、隔离、预览、源码、平移缩放及桌面主题。更新 `docs/usage/file-reader.md`，按 D060 任务回执交固定候选和作者入口。

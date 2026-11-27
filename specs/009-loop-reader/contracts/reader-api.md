@@ -33,3 +33,7 @@ GET /api/loops/:id 的 result.loop.nodes 可有 annotation；依据对应 node_i
 ## D054
 
 见[本批数据模型](../data-model.md#d054)。选「04」仅标记 check → build → append，切到「4.5」仅标记 check → reject。问句收起或展开时均核对节点、线、开关和选例前后布局。
+
+## D060 · 可选卡片
+
+闭环画布 GET 响应可附 `result.cards`，即已校验 [008 卡片成品](../../008-loop-authoring/data-model.md#card-authoring)。无卡时省略，坏文件附 `cardsProblem` 并保留画布和源码入口。布局版本和写入独立于卡片；收发活动没有 HTTP 写请求。

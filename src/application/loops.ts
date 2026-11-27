@@ -7,10 +7,14 @@ import type { GraphService } from './dependency-graph.js';
 import type { DocumentService, ReadingDocument } from './document-blocks.js';
 import { checkedFixedSource, FixedSourceService, SourceError, validateProjectRoot } from './fixed-source.js';
 import type { ErrorContext, FixedSource } from './fixed-source.js';
+import { loopCardsPath, parseLoopCards } from '../core/loop-cards.js';
+import type { LoopCards } from '../core/loop-cards.js';
 
 export interface LoopStore {
   create(projectRoot: string, id: string, raw: string): Promise<void>;
   read(projectRoot: string, id: string): Promise<{ raw: string; projectRoot: string }>;
+  readCards(projectRoot: string, id: string): Promise<string | undefined>;
+  writeCards(projectRoot: string, id: string, raw: string): Promise<void>;
 }
 
 type SourceIssue = Pick<SourceError, 'code' | 'message' | 'nextStep' | 'context'>;
@@ -25,6 +29,7 @@ export interface ReadingLoop {
   sourceCheck: 'completed' | 'unavailable';
   mechanicallyValid: boolean;
   teachingQuality: 'unchecked';
+  cards?: LoopCards;
 }
 
 export function checkLoopId(id: string): void {
@@ -99,6 +104,28 @@ export class LoopService {
     checkLoopId(id);
     const saved = await this.store.read(projectRoot, id);
     return this.readSources(saved.projectRoot, parseSavedLoop(saved.raw, id));
+  }
+
+  async cardData(projectRoot: string, loop: SavedLoop) {
+    const raw = await this.store.readCards(projectRoot, loop.id);
+    if (raw === undefined) return null;
+    const path = loopCardsPath(loop.id);
+    let value: unknown;
+    try { value = JSON.parse(raw); }
+    catch { throw new LoopError('LOOP_CARDS_INVALID', '闭环卡片不是合法 JSON。', '重新制作这组卡片。',
+      { path, field: '$', reason: 'JSON' }); }
+    return parseLoopCards(value, loop.reading_order, path, true);
+  }
+
+  async cards(projectRoot: string, id: string, input?: { value: unknown; path: string }) {
+    checkLoopId(id);
+    const saved = await this.store.read(projectRoot, id);
+    const loop = parseSavedLoop(saved.raw, id);
+    if (input) {
+      const candidate = parseLoopCards(input.value, loop.reading_order, input.path);
+      await this.store.writeCards(saved.projectRoot, id, JSON.stringify(candidate, null, 2) + '\n');
+    }
+    return { id, path: loopCardsPath(id), source_commit: loop.source_commit, cards: await this.cardData(saved.projectRoot, loop) };
   }
 
   async readSources(projectRoot: string, loop: SavedLoop, verifyStep?: string): Promise<ReadingLoop> {

@@ -87,3 +87,9 @@ T006 编辑 Skill 路由和教学指导时，T004 可以单独编辑用例。两
 ## D054
 
 - [x] T014 [US5] 在 `src/core/loops.ts` 落实 FR-011。从安装包制作并用 JSON、Markdown 读回顺序和前提。无示例仍可读，失效步骤、跳边或逆向引用指出输入位置，失败不发布。（SC-011）
+
+## D060 · Phase 1 / User Story 6
+
+- [x] T015 [US6] 在 `src/core/loop-cards.ts` 实现格式、引用、规则和字段诊断；在 `src/adapters/loop-store.ts` 和 `src/adapters/replace-current.ts` 实现整批保存（FR-012）。
+- [x] T016 [US6] 接通 `src/application/loops.ts`、`src/cli/main.ts` 及 `skills/aftertaste-reader/references/` 的制作、修订、读回与固定源码对照。
+- [x] T017 [US6] 用 `tests/fixtures/loop-cards.mjs` 及 `tests/integration/loop-cards.test.mjs` 校验新旧成果、失败保全和串行 CLI 制作（SC-012）。此结果是 009 D060 试读的输入。

@@ -22,7 +22,7 @@ Skill 引导选定有固定源码和有效讲解依据的路线。CLI 校验并�
 
 **Primary Dependencies** 现有固定取源、文档块和依赖图模块，新增依赖为零
 
-**Storage** alpha.2 读取目标项目 `docs/aftertaste/loops/<loop-id>/current/loop.json`。alpha.3 已确认的[卡片制作与交易模型](data-model.md#card-authoring)约定同目录可选的 `cards.json`。卡片工具和阅读交互待实现。
+**Storage** alpha.2 读取目标项目 `docs/aftertaste/loops/<loop-id>/current/loop.json`。D060 在同目录发布可选的 [cards.json](data-model.md#card-authoring)，整批校验后以同目录暂存和安全替换发布。
 
 **Testing** Node test runner、隔离的真实 Git 项目、真实 CLI、产品 Skill 订单试讲
 
@@ -86,3 +86,7 @@ tests/integration/loops.test.mjs
 ## D054
 
 在现有 readRoute 中复用已核实的步骤和出边表检查输入与成品；保存保留列表顺序，Markdown 按该顺序读回。整图 reading_order 保持独立。
+
+## D060 · 卡片制作与修订
+
+解析器在核心层核卡、交易与教学节点引用。应用层读取该图、解释卡片诊断并绑定实际固定提交；存储沿项目资料路径保护与文件暂存惯例。CLI 制作和读回、阅读器投影复用验证。先以合成 Git 项目走完 [quickstart](quickstart.md)，再接 [009 阅读](../009-loop-reader/plan.md)。沿用宪法五项检查，写入仅限卡片资料，源码仍取引用，无新增依赖。

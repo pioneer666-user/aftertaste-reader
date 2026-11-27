@@ -88,3 +88,7 @@ node tests/browser/loop-reader.mjs
 ## D053 · 两图试读
 
 在仓库根运行 `npm run build`，再执行 `node tests/browser/switch-legends.mjs`。脚本以隔离的固定源码项目验证两图。此分册核对的场景为从 check 展开两步，定位、返回、收起，再从 reject 深链读固定源码。
+
+## D060
+
+构建后用 `node tests/browser/loop-cards.mjs` 在隔离合成答卷项目走 [SC-017](spec.md#measurable-outcomes)。从入口捡卡、拖给规范化、先取消再确认，比较 `"95"`、`95`、被剔除的 `debug`。继续出示保留、只收卡、重领、关开、切图、刷新，查看固定源码和实图报告。

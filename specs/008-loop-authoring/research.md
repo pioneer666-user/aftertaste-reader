@@ -34,3 +34,5 @@
 - **Decision** 作者已确认按闭环保存一份可选的卡片文件。AI 提交 Markdown 正文和按字段填写的节点规则，工具校验整批后生成成品。字段和交易语义见[卡片模型](data-model.md#card-authoring)。
 - **Rationale** 读者在画布上阅读和复制，AI 需要能单改一张卡，同时检查它和节点的全部引用。Minecraft 交易表用输入与输出表达一笔交换，Jupyter 的 Markdown 单元提供了在 JSON 中保留 Markdown 原文的现成例子。[Minecraft 交易表](https://learn.microsoft.com/en-us/minecraft/creator/documents/createtradetable?view=minecraft-bedrock-stable) · [Jupyter Markdown 单元](https://nbformat.readthedocs.io/en/latest/format_description.html#markdown-cells)
 - **Alternatives considered** 每卡一个 Markdown 文件方便人工通读长正文，但需同步多个文件和规则清单。直接改正式 JSON 后再检查，出错时读者可能先看到半成品。
+
+D060 复用 [先校验后发布](contracts/cli.md)和已有同目录文件替换，避免通过多文件提交写卡。初次发布用同一暂存位置，保持与修订互斥。无新增依赖或资料格式迁移。

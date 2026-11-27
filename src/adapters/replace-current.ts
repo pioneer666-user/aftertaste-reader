@@ -5,7 +5,7 @@ import { dataDirectory, systemCode } from './data-directory.js';
 import { RevisionError } from '../application/revisions.js';
 import { temporaryFilePath } from '../core/project-write-paths.js';
 
-export async function replaceCurrent(project: string, relative: string, expected: string, candidate: string) {
+export async function replaceCurrent(project: string, relative: string, expected: string | null, candidate: string) {
   const parts = relative.split('/');
   const unsafe = () => new RevisionError('REVISION_PATH_UNSAFE', '目标资料路径类型已改变。');
   const directory = () => dataDirectory(project, parts.slice(0, -1), false, unsafe);
@@ -23,9 +23,13 @@ export async function replaceCurrent(project: string, relative: string, expected
     try { await handle.writeFile(candidate, 'utf8'); await handle.sync(); }
     finally { await handle.close(); }
     if (await directory() !== dir) throw unsafe();
-    const entry = await lstat(target);
-    if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink !== 1) throw unsafe();
-    if (createHash('sha256').update(await readFile(target)).digest('hex') !== expected) {
+    const entry = await lstat(target).catch(error => {
+      if (expected !== null || systemCode(error) !== 'ENOENT') throw error;
+      return undefined;
+    });
+    if (entry && (!entry.isFile() || entry.isSymbolicLink() || entry.nlink !== 1)) throw unsafe();
+    const actual = entry ? createHash('sha256').update(await readFile(target)).digest('hex') : null;
+    if (actual !== expected) {
       throw new RevisionError('REVISION_CONFLICT', '讲解自读取后已变化。');
     }
     await rename(temp, target);

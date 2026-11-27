@@ -29,3 +29,7 @@ node tests/fixtures/loop-authoring.mjs $trial
 ## D054 · 生成示例并试读
 
 在仓库构建后，从新建的空运行目录生成订单项目。若验证已安装的包，先将进程变量 `AFTERTASTE_BUILD` 指向安装包的 `dist`。执行 `node tests/fixtures/loop-examples.mjs <运行目录>/project`，经 CLI 制作两例并核对两种读回。再用 `node tests/browser/loop-examples.mjs` 串行验证双图；`AFTERTASTE_TRIAL_PROJECT` 可指向刚创建的项目，浏览器检查使用其独立副本。
+
+## D060
+
+从 [闭环卡片指南](../../skills/aftertaste-reader/references/loops.md#制作闭环卡片) 使用正式命令制作和读回。在同图将卡面文字改一处再写入；依次提交坏节点、坏卡 ID、重复 ID、同节点同输入的第二笔交易，检查各字段及修订成品保持完整。用 `node --test tests/integration/loop-cards.test.mjs` 重走合成案例。

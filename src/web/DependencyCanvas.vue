@@ -20,6 +20,7 @@ import LoopStepPreview from './LoopStepPreview.vue';
 import { useStepPreview } from './step-preview-state.js';
 import LoopAnnotation from './LoopAnnotation.vue';
 import LoopExamplePicker from './LoopExamplePicker.vue';
+import LoopCards from './LoopCards.vue';
 import LoopReading from './LoopReading.vue';
 import { groupBounds, maxZoom, minZoom, moveMembers, nodeSize, rearrange, reconcileLayout, renewedPaths, updateGroup } from '../core/canvas-layout.js';
 import type { CanvasGroup, CanvasLayout, Point } from '../core/canvas-layout.js';
@@ -183,6 +184,10 @@ const routeIssue = computed(() => {
 });
 const loop = computed(() => reading.value && 'result' in reading.value ? reading.value.result : undefined);
 const exampleName = ref('');
+const cardsOpen = ref(false);
+const cardsBusy = ref(false);
+const cardSources = computed(() => new Set(loop.value?.cards?.trades.filter(rule => !rule.input).map(rule => rule.node)));
+const cardTable = ref<InstanceType<typeof LoopCards>>();
 const example = computed(() => loop.value?.loop.examples?.find(item => item.name === exampleName.value));
 const highlight = computed(() => {
   const steps = example.value?.steps ?? [];
@@ -209,6 +214,7 @@ function setNote(id: string, open: boolean) {
   raisedNote.value = open ? id : '';
 }
 function selectCard(id: string, annotated: boolean) {
+  if (cardsOpen.value && cardTable.value?.issue(id)) return;
   if (annotated) setNote(id, true);
   selectDetail(id);
 }
@@ -299,7 +305,7 @@ function revealStep(id: string) {
 }
 const visibleKeys = computed(() => new Set([...nodes.value.map(node => node.key), ...visibleLegends.value.map(legend => legendKey(legend.id))]));
 const { owner: previewStep, leaving: previewLeaving, ...preview } = useStepPreview(
-  () => !!loopRoute && props.active && idle.value && !props.toolsCovered && !groupEditor.value && !loading.value && !box.value,
+  () => !!loopRoute && props.active && idle.value && !cardsBusy.value && !props.toolsCovered && !groupEditor.value && !loading.value && !box.value,
   id => !!id && visibleKeys.value.has(id),
 );
 const placedStep = ref('');
@@ -375,7 +381,7 @@ const replaceDraft = computed(() => saveProblem.value?.code === 'LAYOUT_CONFLICT
 const refreshDraft = computed(() => dirty.value && (readProblem.value || ['LAYOUT_GRAPH_CHANGED', 'LAYOUT_GRAPH_UNCONFIRMED', 'GRAPH_NOT_FOUND',
   'GRAPH_INVALID', 'GRAPH_READ_FAILED', 'GRAPH_PATH_UNSAFE', 'LOOP_NOT_FOUND', 'LOOP_INVALID', 'LOOP_READ_FAILED',
   'LOOP_PATH_UNSAFE'].includes(saveProblem.value?.code ?? '')));
-const problems = computed(() => [readProblem.value, reading.value?.layoutProblem, saveProblem.value]
+const problems = computed(() => [readProblem.value, reading.value?.layoutProblem, reading.value && 'cardsProblem' in reading.value ? reading.value.cardsProblem : undefined, saveProblem.value]
   .filter((problem): problem is ReaderProblem => !!problem));
 const statusKey = computed(() => {
   if (saveProblem.value) return 'canvasSaveFailed';
@@ -1075,7 +1081,7 @@ onUnmounted(() => {
       </p>
       <section v-for="problem in problems" :key="problem.code" class="canvas-problem" role="alert">
         <p>{{ problemText(language, problem).message }} {{ problemText(language, problem).nextStep }}</p>
-        <code>{{ problem.code }} {{ problem.context.field }} {{ problem.context.diagnostic }} {{ problem.context.reason }}</code>
+        <code>{{ problem.code }} {{ problem.context.path ?? problem.context.loopPath }} {{ problem.context.field }} {{ problem.context.diagnostic }} {{ problem.context.reason }}</code>
       </section>
       <div v-if="dirty && (saveProblem || readProblem)" class="canvas-actions canvas-recovery">
         <button v-if="refreshDraft && !replaceDraft" type="button" :disabled="loading || saving || !idle" @click="load('refresh')">{{ t('canvasRefreshDraft') }}</button>
@@ -1110,6 +1116,10 @@ onUnmounted(() => {
         </button>
         <LoopExamplePicker v-if="loop?.loop.examples?.length" :id="flowId + '-examples'" v-model="exampleName"
           :examples="loop.loop.examples" :language="language" :active="active && !toolsCovered" />
+        <button v-if="loop?.cards" type="button" class="cards-toggle" :aria-pressed="cardsOpen" :aria-label="t('loopCards')" @click="cardsOpen = !cardsOpen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 4-1m-3 4 2 10 9-2"/><rect x="9" y="4" width="11" height="13" rx="2"/><path d="M12 8h5m-5 3h3"/></svg>
+          <span class="canvas-tool-label" aria-hidden="true">{{ t('loopCards') }}</span>
+        </button>
         <button type="button" :aria-label="t('canvasRefresh')"
           :aria-busy="loading" :disabled="loading || saving || dirty || !idle || !!box" @click="load()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8m0-5v5h5m-5 5a8 8 0 0 0 14 5l2-2m0 5v-5h-5" /></svg>
@@ -1180,7 +1190,7 @@ onUnmounted(() => {
             <DependencyCard v-if="!loopId" :label="data.key" :kind="data.analysis" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)) }" :data-file="data.key" v-bind="memberAttributes(data.key)"
               :status="t(data.analysis === 'unreviewed' ? 'canvasReviewPending' : 'canvasReviewed')"
               :aria-pressed="selected === data.key" :data-box-selected="picked.has(data.key) || undefined" @click="selectDetail(data.key)" />
-            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)) }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
+            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)), 'card-source': cardsOpen && cardSources.has(data.key) }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
               :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation)">
               <small class="loop-node-number">{{ String(data.order + 1).padStart(2, '0') }}<template v-if="data.entry"> · {{ t('loopEntry') }}</template></small>
               <span>{{ data.label }}</span>
@@ -1281,6 +1291,8 @@ onUnmounted(() => {
           </div>
         </div>
       </section>
+      <LoopCards v-if="loop?.cards && graphArea" ref="cardTable" :deck="loop.cards" :graph="graphArea" :language="language"
+        :visible="cardsOpen && active && !toolsCovered" @busy="cardsBusy = $event" />
       <section v-if="selectedEdge && !groupEditor" class="canvas-panel canvas-panel-compact edge-details"
         :class="{ 'loop-relations': loopId }" :aria-label="t('canvasRelationshipDetails')" :inert="toolsCovered" @keydown.esc.stop="closeEdge">
         <div class="canvas-summary">

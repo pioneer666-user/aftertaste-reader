@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
@@ -6,11 +7,13 @@ import type { LoopStore } from '../application/loops.js';
 import { isLoopId, LoopError } from '../core/loops.js';
 import { dataDirectory, systemCode } from './data-directory.js';
 import { temporaryLoopDirectory } from '../core/project-write-paths.js';
+import { loopCardsPath } from '../core/loop-cards.js';
+import { replaceCurrent } from './replace-current.js';
 
 const directory = ['docs', 'aftertaste', 'loops'];
 const artifact = 'loop.json';
 
-export async function readLoopInput(inputPath: string): Promise<unknown> {
+export async function readLoopInput(inputPath: string, cards = false): Promise<unknown> {
   if (!path.isAbsolute(inputPath) || !inputPath.isWellFormed() || /[\x00-\x1f\x7f]/u.test(inputPath) ||
       (process.platform === 'win32' && path.parse(inputPath).root.length <= 1)) {
     throw new SourceError('INVALID_ARGUMENT', '闭环输入须为完整绝对路径。', '指定已准备的 UTF-8 JSON 输入文件。');
@@ -23,7 +26,8 @@ export async function readLoopInput(inputPath: string): Promise<unknown> {
     });
   }
   try { return JSON.parse(raw); }
-  catch { throw new LoopError('LOOP_INPUT_INVALID', '闭环输入不是合法 JSON。', '检查并修正输入文件。', { inputPath, field: '$', reason: 'JSON' }); }
+  catch { throw new LoopError(cards ? 'LOOP_CARDS_INPUT_INVALID' : 'LOOP_INPUT_INVALID', '闭环输入不是合法 JSON。',
+    '检查并修正输入文件。', { inputPath, field: '$', reason: 'JSON' }); }
 }
 
 function checkedPath(projectRoot: string, id: string) {
@@ -134,5 +138,39 @@ export class LoopFileStore implements LoopStore {
       if (reason === 'ENOENT') throw new LoopError('LOOP_NOT_FOUND', '找不到已发布的闭环。', '检查目标项目和闭环 ID。', { projectRoot, loopPath });
       throw new LoopError('LOOP_READ_FAILED', '闭环不可读取为 UTF-8。', '检查成品的编码和读取权限。', { projectRoot, loopPath, reason });
     }
+  }
+
+  private async cardBytes(projectRoot: string, id: string) {
+    checkedPath(projectRoot, id);
+    const loopPath = loopCardsPath(id);
+    const unsafePath = () => unsafe(projectRoot, loopPath);
+    try {
+      const current = await dataDirectory(projectRoot, directory.concat(id, 'current'), false, unsafePath);
+      const target = path.join(current, 'cards.json');
+      const entry = await lstat(target).catch(error => {
+        if (systemCode(error) !== 'ENOENT') throw error;
+        return undefined;
+      });
+      if (!entry) return undefined;
+      if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink !== 1) throw unsafePath();
+      return await readFile(target);
+    } catch (error) {
+      if (error instanceof LoopError) throw error;
+      throw new LoopError('LOOP_READ_FAILED', '无法读取闭环卡片。', '检查成品路径和读取权限。',
+        { projectRoot, loopPath, reason: systemCode(error) });
+    }
+  }
+
+  async readCards(projectRoot: string, id: string) {
+    const bytes = await this.cardBytes(projectRoot, id);
+    if (!bytes) return undefined;
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+    catch { throw new LoopError('LOOP_CARDS_INVALID', '闭环卡片无法读取为 UTF-8。', '重新制作这组卡片。',
+      { path: loopCardsPath(id), field: '$', reason: 'UTF8' }); }
+  }
+
+  async writeCards(projectRoot: string, id: string, raw: string) {
+    const previous = await this.cardBytes(projectRoot, id);
+    await replaceCurrent(projectRoot, loopCardsPath(id), previous ? createHash('sha256').update(previous).digest('hex') : null, raw);
   }
 }
