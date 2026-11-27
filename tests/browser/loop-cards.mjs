@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium, firefox } from 'playwright';
 import { repository } from '../fixtures/dependency-canvas.mjs';
-import { buildCardsProject } from '../fixtures/loop-cards.mjs';
+import { buildCardsProject, cards } from '../fixtures/loop-cards.mjs';
 import { startTestReader, openReader } from '../fixtures/reader-session.mjs';
 import { chooseLoop } from './loop-controls.mjs';
 
-const base = path.join(repository, '.local/D060');
+const base = path.join(repository, '.local/D061');
 await mkdir(base, { recursive: true });
 const run = await mkdtemp(path.join(base, 'browser-'));
 const project = path.join(run, 'project');
 if (process.env.AFTERTASTE_TRIAL_PROJECT) await cp(process.env.AFTERTASTE_TRIAL_PROJECT, project, { recursive: true });
 else await buildCardsProject(run);
+const practiceFile = path.join(project, 'docs/aftertaste/loops/practice/current/cards.json');
+const practice = JSON.parse(await readFile(practiceFile, 'utf8'));
+practice.cards.find(card => card.id === 'raw').preview = '原始分数来自表单文本';
+practice.cards.find(card => card.id === 'record').body = '```json\n{"q_score":95}\n```';
+practice.cards.find(card => card.id === 'removed').body = '    if ready:\n        print(1)\n    print(2)';
+await writeFile(practiceFile, JSON.stringify(practice));
 async function snapshot() {
   const root = path.join(project, 'docs/aftertaste'), hashes = {};
   for (const name of (await readdir(root, { recursive: true, withFileTypes: true })).filter(item => item.isFile())) {
@@ -29,6 +35,7 @@ try {
   browser = engine === 'firefox' ? await firefox.launch() : await chromium.launch({ channel: engine });
   console.log(engine, browser.version(), run);
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   page.setDefaultTimeout(5500);
   const writes = [], errors = [];
   page.on('request', request => { if (['PUT','POST','PATCH','DELETE'].includes(request.method()) && request.url().includes('/api/')) writes.push(request.url()); });
@@ -40,6 +47,7 @@ try {
   const box = async item => { const b = await item.boundingBox(); assert.ok(b); return b; };
   const center = async item => { const b = await box(item); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   async function drag(id, end, expectedMatch) {
+    await card(id).click({ trial: true });
     const start = await center(card(id));
     await page.mouse.move(start.x, start.y); await page.mouse.down();
     await page.mouse.move(start.x + 12, start.y + 8, { steps: 3 });
@@ -49,7 +57,14 @@ try {
   }
   const give = async (id, node) => { await drag(id, await center(step(node)), node); await popup.waitFor(); };
   const close = () => popup.getByRole('button', { name: '取消', exact: true }).click();
-  const accept = () => popup.getByRole('button', { name: '确认交换', exact: true }).click();
+  const accept = () => popup.locator('footer').getByRole('button', { name: '确认交换', exact: true }).click();
+  const arrow = popup.locator('.trade-arrow');
+  async function checkCenters() {
+    const stacks = popup.locator('.trade-stack');
+    const left = await center(stacks.first()), right = await center(stacks.last()), middle = await center(arrow);
+    assert.ok(Math.abs(left.y - right.y) <= 1 && Math.abs(left.y - middle.y) <= 1);
+    assert.ok(left.x < middle.x && middle.x < right.x);
+  }
   const collapse = async () => {
     const panel = graph.locator('.loop-reader-toggle');
     if (await panel.getAttribute('aria-expanded') === 'true') await panel.click();
@@ -64,6 +79,17 @@ try {
   await toggle.click(); assert.equal(await card('raw').isVisible(), false); await toggle.click();
   await chooseLoop(page, 'practice'); await toggle.click(); assert.equal(await card('raw').count(), 0);
   await step('receive').click(); await card('raw').click();
+  await page.waitForTimeout(420);
+  await give('raw','normalize');
+  assert.match(await popup.locator('[data-face=raw]').innerText(), /原始分数来自表单文本/);
+  assert.equal((await popup.locator('[data-face=record]').innerText()).match(/q_score/g)?.length, 1);
+  // Keep the author's system clipboard intact while exercising both write outcomes.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.cardCopyResult = text; } });
+  });
+  await popup.locator('[data-face=removed] .face-copy').click();
+  assert.equal(await page.evaluate(() => window.cardCopyResult), 'if ready:\n    print(1)\nprint(2)\n');
+  await close();
   await chooseLoop(page, 'answer'); assert.equal(await graph.locator('.ground[data-token=raw]').count(), 1);
   const rope = await box(graph.locator('.cards-rope'));
   await drag('raw', { x: rope.x + 4, y: rope.y + 7 });
@@ -78,8 +104,22 @@ try {
   await card('raw').click(); await popup.locator('pre code span').first().waitFor();
   assert.match(await dialogText(), /trace-7/); await page.keyboard.press('Escape');
   await give('raw','normalize');
-  const values = await popup.locator('.face-value').allTextContents();
-  assert.deepEqual(values, ['q_score: "95"', 'q_score: 95', 'debug: "trace-7"']);
+  assert.equal(await popup.getByRole('heading', { name: '规范化字段' }).count(), 1);
+  const face = id => popup.locator('[data-face="' + id + '"]');
+  assert.deepEqual(JSON.parse(await face('raw').locator('code').innerText()), {q_score: '95', debug: 'trace-7'});
+  assert.deepEqual(JSON.parse(await face('record').locator('code').innerText()), {q_score: 95});
+  for (const id of ['raw','record']) {
+    assert.equal((await face(id).innerText()).match(/q_score/g)?.length, 1);
+    assert.equal(await face(id).locator('.face-expand').count(), 0);
+  }
+  assert.deepEqual(await popup.locator('.face-value:visible').allTextContents(), ['debug: "trace-7"']);
+  assert.equal(await face('removed').locator('.card-prose').isVisible(), false);
+  await checkCenters();
+  const icon = arrow.locator('svg');
+  const splitShape = await icon.locator('path').getAttribute('d');
+  const initialIconX = (await box(icon)).x, initialButtonX = (await box(arrow)).x;
+  await page.waitForFunction(x => Math.abs(document.querySelector('.trade-arrow svg').getBoundingClientRect().x - x) > 1, initialIconX);
+  assert.equal((await box(arrow)).x, initialButtonX);
   await popup.locator('[data-face=removed] .face-expand').click();
   assert.match(await popup.locator('[data-face=removed]').innerText(), /只有 removed 进入 audit/);
   const teaching = popup.locator('[data-face=removed] code.language-javascript');
@@ -90,16 +130,28 @@ try {
   await page.evaluate(() => getSelection().removeAllRanges());
   await popup.locator('[data-face=removed] .face-expand').click();
   await page.screenshot({ path: path.join(run, 'trade.png') });
+  await face('raw').getByRole('button', {name: '复制卡片内容 · 原始答卷'}).click();
+  assert.equal(await page.evaluate(() => window.cardCopyResult), '{\n  "q_score": "95",\n  "debug": "trace-7"\n}\n');
+  await face('removed').locator('.face-copy').click();
+  assert.equal(await page.evaluate(() => window.cardCopyResult), cards.cards.find(c => c.id === 'removed').body);
+  assert.equal(await face('removed').locator('.face-expand').getAttribute('aria-expanded'), 'false');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async () => { throw new Error('clipboard denied'); } });
+  });
+  await face('record').locator('.face-copy').click();
+  assert.equal(await face('record').locator('textarea').inputValue(), '{\n  "q_score": 95\n}\n');
+  assert.deepEqual(await held(), ['guide','raw']);
   await close(); assert.equal(await card('raw').getAttribute('style'), slot);
   await give('raw','normalize'); await page.keyboard.press('Escape'); assert.deepEqual(await held(), ['guide','raw']);
   await give('raw','normalize');
   // A queued second activation on the original control must have no second effect.
-  await popup.locator('.accept').evaluate(button => { button.click(); button.click(); });
+  await arrow.evaluate(button => { button.click(); button.click(); });
   await popup.waitFor({ state: 'hidden' }); await page.waitForTimeout(430);
   assert.deepEqual(await held(), ['guide','record','removed']);
-  await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await accept();
+  await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await checkCenters();
+  assert.notEqual(await icon.locator('path').getAttribute('d'), splitShape); await arrow.click();
   await page.waitForTimeout(430); assert.deepEqual(await held(), ['guide','receipt','record','removed']);
-  await give('removed','audit'); assert.match(await dialogText(), /debug 已进入 audit 数组/); await accept();
+  await give('removed','audit'); assert.match(await dialogText(), /debug 已进入 audit 数组/); await checkCenters(); await accept();
   await step('receive').click(); await graph.locator('.ground[data-token=raw]').waitFor(); await card('raw').click();
   await chooseLoop(page, 'practice'); assert.deepEqual(await held(), ['guide','raw']);
   await chooseLoop(page, 'plain'); await step('receive').waitFor(); assert.equal(await toggle.count(), 0);
@@ -109,6 +161,7 @@ try {
   await page.locator('[popovertarget=reader-theme-menu]').click(); await page.locator('[data-theme-choice=black]').click();
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 970, height: 630 });
   await step('receive').click(); await card('raw').click(); await give('raw','normalize');
+  assert.equal(await icon.evaluate(el => el.getAnimations().length), 0);
   const bounds = await box(popup);
   assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 970 && bounds.y + bounds.height <= 630);
   await page.screenshot({ path: path.join(run, 'dark-trade.png') });
@@ -116,9 +169,15 @@ try {
   await graph.locator('.loop-reader-toggle').click();
   await give('raw','normalize');
   const sidebar = await box(graph.locator('.canvas-inspector'));
+  await face('removed').locator('.face-expand').click();
+  await face('removed').locator('code.language-javascript').scrollIntoViewIfNeeded();
+  await checkCenters();
   const floating = await box(popup);
   assert.ok(floating.x + floating.width <= sidebar.x + 1);
-  await close(); await collapse();
+  const input = await box(face('raw').locator('code')), footer = await box(popup.locator('footer'));
+  assert.ok(input.y >= floating.y && input.y + input.height <= footer.y);
+  assert.ok(footer.y + footer.height <= 630);
+  await page.keyboard.press('Escape'); await popup.waitFor({state: 'hidden'}); await collapse();
   assert.deepEqual(writes, []); assert.deepEqual(await snapshot(), initial);
   await toggle.click(); await step('normalize').click();
   if (await graph.locator('.loop-reader-toggle').getAttribute('aria-expanded') !== 'true') await graph.locator('.loop-reader-toggle').click();
