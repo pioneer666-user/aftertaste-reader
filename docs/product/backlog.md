@@ -1,6 +1,6 @@
 # 项目待办
 
-本页只列还值得处理的事。2026-11-26，作者把闭环讲解深度（B011）定为 alpha.3 的核心，已确认卡片制作与交易规则（B013）。11 月 27 日卡片制作、交换和确认窗已合入本地 dev，当前打磨挂卡手感及节点侧边出卡。教程（B012）等闭环图的基础能力就绪后再设计。[主脑交接](../work/2026/11/D059-alpha2-release-candidate/mainbrain-handoff.md)
+本页只列还值得处理的事。2026-11-26，作者把闭环讲解深度（B011）定为 alpha.3 的核心，已确认卡片制作与交易规则（B013）。11 月 27 日卡片制作、交换和确认窗已合入本地 dev，挂绳与节点侧钮也已合入，当前补齐拖卡悬停在交易目标上的反馈。教程（B012）等闭环图的基础能力就绪后再设计。[主脑交接](../work/2026/11/D059-alpha2-release-candidate/mainbrain-handoff.md)
 
 ## 下一阶段想试的讲解
 
@@ -18,7 +18,7 @@
 
 ### B013 · 用卡片交换讲清一个转折
 
-让讲解 AI 把值得动手的一次判断做成节点交易，让读者在确认前看清输入、输出和去向。卡片制作与交换已在 [D060](../work/2026/11/D060-loop-cards/handoff.md) 合入本地 dev。[D061 交易窗](../work/2026/11/D061-loop-trade-window/handoff.md) 已合入本地 dev。当前的 [D062 挂绳与侧钮任务](../work/2026/11/D062-loop-card-rope/task.md) 打磨取卡、自由挂放和独立出卡入口。制作约定见 [008 卡片模型](../../specs/008-loop-authoring/data-model.md#card-authoring)，阅读体验见 [009 卡片阅读](../../specs/009-loop-reader/spec.md#loop-card-exchange)，两份原型见[留存版本](../../experiments/D060-loop-cards/README.md)。
+让讲解 AI 把值得动手的一次判断做成节点交易，让读者在确认前看清输入、输出和去向。卡片制作与交换已在 [D060](../work/2026/11/D060-loop-cards/handoff.md) 合入本地 dev。[D061 交易窗](../work/2026/11/D061-loop-trade-window/handoff.md) 已合入本地 dev。[D062 挂绳与侧钮](../work/2026/11/D062-loop-card-rope/handoff.md) 已合入。当前的 [D063 小任务](../work/2026/11/D063-loop-trade-target/task.md) 补齐拖卡时可接收节点与当前悬停目标的动效。制作约定见 [008 卡片模型](../../specs/008-loop-authoring/data-model.md#card-authoring)，阅读体验见 [009 卡片阅读](../../specs/009-loop-reader/spec.md#loop-card-exchange)，两份原型见[留存版本](../../experiments/D060-loop-cards/README.md)。
 
 ### B014 · 看见自己已经理解了多少
 
