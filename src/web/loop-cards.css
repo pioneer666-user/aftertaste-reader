@@ -62,9 +62,47 @@
 .cards-layer:not([data-dragging]):not(:has(.card-dialog)) .hung:is(:hover,:focus-visible) .token-tip { display: block; }
 .card-token.ground { width: 148px; height: 64px; transform: rotate(-2.5deg); }
 .pickup-mark { position: absolute; right: -5px; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--card-color); color: var(--paper); text-align: center; line-height: 20px; }
-.card-ghost { position: fixed; width: 142px; height: 60px; transform: translate(-50%,-50%); pointer-events: none; z-index: 3; }
+.card-ghost {
+  position: fixed; left: 0; top: 0; z-index: 3; width: 142px; height: 55px; pointer-events: none;
+  translate: calc(var(--drag-x) - 50%) calc(var(--drag-y) - 30px); will-change: transform;
+  --ghost-rim: color-mix(in srgb, var(--card-color) 48%, var(--paper));
+  border-radius: 12px;
+  box-shadow: 0 0 8px 2px color-mix(in srgb, var(--card-color) 30%, transparent),
+    0 0 24px 5px color-mix(in srgb, var(--card-color) 18%, transparent);
+}
+.card-ghost[data-color="green"] { --card-color: #1d8354; --ghost-rim: #7bd0a6; }
+.card-ghost[data-color="red"] { --ghost-rim: #eba0a0; }
+.card-ghost[data-color="yellow"] { --ghost-rim: #e8c474; }
+.card-ghost .token-paper {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 5px;
+  padding: 10px 11px 9px; border: 1.5px solid var(--ghost-rim); border-radius: 12px; corner-shape: round;
+  box-shadow: 0 20px 42px rgba(20, 44, 32, .24), 0 6px 14px rgba(20, 44, 32, .12);
+}
+.card-ghost .token-title { display: contents; }
+.card-ghost .token-title svg {
+  grid-row: 1 / 3; box-sizing: border-box; width: 20px; height: 20px; padding: 4px; border-radius: 5px;
+  background: color-mix(in srgb, var(--card-color) 10%, var(--paper));
+}
+.card-ghost .token-meta { grid-column: 2; font-size: 9.5px; }
+.card-ghost .token-meta i { display: none; }
 .cards-layer:has(.hang-target) .cards-rope { z-index: 4; }
-.card-match { position: absolute; transform: translate(-50%,-80%); padding: 0 9px; border-radius: 20px; background: var(--accent); color: var(--paper); font-weight: bold; }
+.loop-canvas .loop-node.trade-eligible {
+  position: relative; border-color: var(--accent); background: color-mix(in srgb, var(--current) 40%, var(--paper));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+/* The prototype catches a near-edge drop before the card covers the node. */
+.loop-node.trade-eligible::after { content: ''; position: absolute; inset: -14px -10px -10px; border-radius: inherit; }
+.loop-canvas .loop-node.trade-hover {
+  border-color: var(--action-hover); background: var(--current);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 30px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.card-match {
+  position: absolute; z-index: 4; pointer-events: none; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: 999px;
+  background: var(--accent); color: var(--on-action); font-size: 11.5px; line-height: 16px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.card-match.trade-hover { z-index: 5; background: var(--action-hover); }
 .cards-toggle[aria-pressed="true"] { color: var(--accent); background: var(--current-hover); }
 .card-dispenser {
   position: absolute; right: calc(100% + 10px); top: 50%; translate: 0 -50%; box-sizing: border-box;
@@ -96,14 +134,30 @@
   }
   .cards-rope { animation: rope-arrive .48s cubic-bezier(.34,1.28,.64,1); }
   @keyframes rope-arrive { from { translate: 0 -150px; opacity: 0; } }
-  .card-ghost { transform: translate(-50%,-50%) rotate(var(--tilt)) scale(1.04); }
+  .card-ghost { transform: rotate(var(--tilt)) scale(1.04); }
   .hung .token-paper, .dispenser-slot i, .card-dispenser { transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
   .cards-layer:not([data-dragging]):not(:has(.card-dialog)) .hung:is(:hover,:focus-visible) .token-paper { transform: translateY(-3px) scale(1.045); }
   .card-dispenser:hover { transform: translateX(-3px); }
   .card-dispenser:hover .dispenser-slot i { transform: translateY(-1px); }
   .card-dispenser:active { transform: translateX(-6px) scale(.96); }
-  .card-match { animation: card-beacon 1s ease-in-out infinite alternate; }
-  @keyframes card-beacon { to { translate: 0 -4px; } }
+  .graph-area .vue-flow__node .loop-node.trade-eligible {
+    transition: border-color .22s ease, background-color .22s ease, box-shadow .24s ease;
+  }
+  .loop-node.trade-eligible:not(.trade-hover) { animation: trade-pulse 1.5s ease-in-out infinite; }
+  @keyframes trade-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 28%, transparent), 0 8px 20px color-mix(in srgb, var(--accent) 12%, transparent); }
+    50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 6%, transparent), 0 10px 24px color-mix(in srgb, var(--accent) 18%, transparent); }
+  }
+  .loop-node.trade-hover { scale: 1.035; }
+  .card-match { transition: opacity .2s ease, transform .25s cubic-bezier(.34,1.56,.64,1), background-color .2s ease; }
+  @starting-style { .card-match { opacity: 0; transform: translateX(-50%) scale(.8); } }
+  .card-match.trade-hover { transform: translateX(-50%) scale(1.12) translateY(-3px); }
+  .card-match svg { animation: trade-spin 1.9s cubic-bezier(.45,.05,.55,.95) infinite; }
+  @keyframes trade-spin {
+    0% { transform: rotate(0deg); }
+    45%, 55% { transform: rotate(180deg) scale(1.12); }
+    100% { transform: rotate(360deg); }
+  }
 }
 .card-dialog {
   pointer-events: auto; position: absolute; display: flex; flex-direction: column; gap: 0;
