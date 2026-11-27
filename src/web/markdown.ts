@@ -38,6 +38,11 @@ export function renderMarkdown(raw: string, internalLinks?: InternalLinks): stri
   return markdown.render(raw, { internalLinks });
 }
 
+export function cardCopyText(raw: string): string {
+  const tokens = markdown.parse(raw, {});
+  return tokens.length === 1 && tokens[0]?.type === 'fence' ? tokens[0].content : raw;
+}
+
 // Only lift an entire, standalone plain line. Parse the full note so lists, links,
 // reference definitions and code keep their original Markdown context.
 export function renderNoteMarkdown(raw: string, internalLinks: InternalLinks, liftTitle: boolean) {

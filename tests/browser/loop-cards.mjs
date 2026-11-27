@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promis
 import path from 'node:path';
 import { chromium, firefox } from 'playwright';
 import { repository } from '../fixtures/dependency-canvas.mjs';
-import { buildCardsProject } from '../fixtures/loop-cards.mjs';
+import { buildCardsProject, cards } from '../fixtures/loop-cards.mjs';
 import { startTestReader, openReader } from '../fixtures/reader-session.mjs';
 import { chooseLoop } from './loop-controls.mjs';
 
@@ -34,6 +34,7 @@ try {
   browser = engine === 'firefox' ? await firefox.launch() : await chromium.launch({ channel: engine });
   console.log(engine, browser.version(), run);
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   page.setDefaultTimeout(5500);
   const writes = [], errors = [];
   page.on('request', request => { if (['PUT','POST','PATCH','DELETE'].includes(request.method()) && request.url().includes('/api/')) writes.push(request.url()); });
@@ -107,6 +108,11 @@ try {
   assert.deepEqual(await popup.locator('.face-value:visible').allTextContents(), ['debug: "trace-7"']);
   assert.equal(await face('removed').locator('.card-prose').isVisible(), false);
   await checkCenters();
+  const icon = arrow.locator('svg');
+  const splitShape = await icon.locator('path').getAttribute('d');
+  const initialIconX = (await box(icon)).x, initialButtonX = (await box(arrow)).x;
+  await page.waitForFunction(x => Math.abs(document.querySelector('.trade-arrow svg').getBoundingClientRect().x - x) > 1, initialIconX);
+  assert.equal((await box(arrow)).x, initialButtonX);
   await popup.locator('[data-face=removed] .face-expand').click();
   assert.match(await popup.locator('[data-face=removed]').innerText(), /只有 removed 进入 audit/);
   const teaching = popup.locator('[data-face=removed] code.language-javascript');
@@ -117,6 +123,21 @@ try {
   await page.evaluate(() => getSelection().removeAllRanges());
   await popup.locator('[data-face=removed] .face-expand').click();
   await page.screenshot({ path: path.join(run, 'trade.png') });
+  // Keep the author's system clipboard intact while exercising both write outcomes.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.cardCopyResult = text; } });
+  });
+  await face('raw').getByRole('button', {name: '复制卡片内容 · 原始答卷'}).click();
+  assert.equal(await page.evaluate(() => window.cardCopyResult), '{\n  "q_score": "95",\n  "debug": "trace-7"\n}\n');
+  await face('removed').locator('.face-copy').click();
+  assert.equal(await page.evaluate(() => window.cardCopyResult), cards.cards.find(c => c.id === 'removed').body);
+  assert.equal(await face('removed').locator('.face-expand').getAttribute('aria-expanded'), 'false');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async () => { throw new Error('clipboard denied'); } });
+  });
+  await face('record').locator('.face-copy').click();
+  assert.equal(await face('record').locator('textarea').inputValue(), '{\n  "q_score": 95\n}\n');
+  assert.deepEqual(await held(), ['guide','raw']);
   await close(); assert.equal(await card('raw').getAttribute('style'), slot);
   await give('raw','normalize'); await page.keyboard.press('Escape'); assert.deepEqual(await held(), ['guide','raw']);
   await give('raw','normalize');
@@ -124,7 +145,8 @@ try {
   await arrow.evaluate(button => { button.click(); button.click(); });
   await popup.waitFor({ state: 'hidden' }); await page.waitForTimeout(430);
   assert.deepEqual(await held(), ['guide','record','removed']);
-  await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await checkCenters(); await arrow.click();
+  await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await checkCenters();
+  assert.notEqual(await icon.locator('path').getAttribute('d'), splitShape); await arrow.click();
   await page.waitForTimeout(430); assert.deepEqual(await held(), ['guide','receipt','record','removed']);
   await give('removed','audit'); assert.match(await dialogText(), /debug 已进入 audit 数组/); await checkCenters(); await accept();
   await step('receive').click(); await graph.locator('.ground[data-token=raw]').waitFor(); await card('raw').click();
@@ -136,6 +158,7 @@ try {
   await page.locator('[popovertarget=reader-theme-menu]').click(); await page.locator('[data-theme-choice=black]').click();
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 970, height: 630 });
   await step('receive').click(); await card('raw').click(); await give('raw','normalize');
+  assert.equal(await icon.evaluate(el => el.getAnimations().length), 0);
   const bounds = await box(popup);
   assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 970 && bounds.y + bounds.height <= 630);
   await page.screenshot({ path: path.join(run, 'dark-trade.png') });
