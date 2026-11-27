@@ -35,6 +35,14 @@ try {
   browser = engine === 'firefox' ? await firefox.launch() : await chromium.launch({ channel: engine });
   console.log(engine, browser.version(), run);
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(() => {
+    window.cardTones = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      window.cardTones.push(this.type);
+      return start.apply(this, args);
+    };
+  });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   page.setDefaultTimeout(5500);
   const writes = [], errors = [];
@@ -58,13 +66,17 @@ try {
       const marker = await center(graph.locator('.hang-target'));
       assert.ok(Math.abs(marker.x - end.x) < 8);
     }
+    const beforeRelease = onRope && await graph.locator('.cord').getAttribute('d');
     await page.mouse.up();
     if (onRope && !await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-      await page.waitForFunction(() => [...document.querySelectorAll('.cord')].some(el =>
-        el.getBoundingClientRect().width && el.getAttribute('d') !== 'M0 4 Q200 26 400 4'));
+      await page.waitForFunction(before => [...document.querySelectorAll('.cord')].some(el =>
+        el.getBoundingClientRect().width && el.getAttribute('d') !== before), beforeRelease);
     }
-    await page.waitForTimeout(480);
-    if (onRope) assert.equal(await graph.locator('.cord').getAttribute('d'), 'M0 4 Q200 26 400 4');
+    await page.waitForTimeout(1350);
+    if (onRope) {
+      const line = await graph.locator('.cord').getAttribute('d'), count = (await held()).length;
+      assert.ok(Math.abs(Number(line.split(' ')[3]) - (14 + 2 * (34 + count * 4.2))) < .05);
+    }
   }
   const give = async (id, node) => { await drag(id, await center(step(node)), node); await popup.waitFor(); };
   const close = () => popup.getByRole('button', { name: '取消', exact: true }).click();
@@ -82,6 +94,9 @@ try {
   };
   await openReader(page, reader.url + '#aftertaste-loop/answer/receive');
   await step('receive').waitFor(); await collapse();
+  const naturalSize = item => item.evaluate(el => [el.offsetWidth, el.offsetHeight]);
+  assert.deepEqual(await naturalSize(step('receive')), [228,72]);
+  assert.deepEqual(await naturalSize(step('normalize')), [228,67]);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
   assert.equal(await dispenser.count(), 0);
   await toggle.click();
@@ -94,6 +109,14 @@ try {
   assert.match(await page.locator('.loop-source-panel:visible').innerText(), /trace-7/);
   await collapse(); await step('normalize').click();
   await dispenser.click(); await dispenser.click();
+  assert.equal(await dispenser.innerText(), '再出卡');
+  const sound = graph.getByRole('button', {name:'卡片音效'});
+  assert.ok(await page.evaluate(() => window.cardTones.length >= 2));
+  await sound.click();
+  const silent = await page.evaluate(() => window.cardTones.length);
+  await dispenser.click();
+  assert.equal(await page.evaluate(() => window.cardTones.length), silent);
+  await sound.click();
   assert.equal(await step('normalize').getAttribute('aria-pressed'), 'true');
   await graph.locator('.ground[data-token=raw]').waitFor();
   await toggle.click(); assert.equal(await card('raw').isVisible(), false); await toggle.click();
@@ -111,17 +134,22 @@ try {
   assert.equal(await page.evaluate(() => window.cardCopyResult), 'if ready:\n    print(1)\nprint(2)\n');
   await close();
   await chooseLoop(page, 'answer'); assert.equal(await graph.locator('.ground[data-token=raw]').count(), 1);
-  const rope = await box(graph.locator('.cards-rope'));
-  await drag('raw', { x: rope.x + 4, y: rope.y + 7 }, undefined, true);
+  await graph.locator('.cards-rope').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  const rope = await box(graph.locator('.hang-track'));
+  assert.ok(rope.width >= 730 && rope.width <= 733);
+  assert.deepEqual(await card('guide').evaluate(el => [el.offsetWidth, el.offsetHeight]), [122,58]);
+  await drag('raw', { x: rope.x, y: rope.y + 14 }, undefined, true);
   assert.deepEqual(await held(), ['guide','raw']);
-  assert.ok(Math.abs((await center(card('raw'))).x - rope.x - 4) < 2);
+  assert.match(await card('raw').getAttribute('style'), /left: 0%/);
   await drag('raw', { x: rope.x + rope.width * .73, y: rope.y + 7 }, undefined, true);
-  await drag('raw', { x: rope.x + rope.width - 2, y: rope.y + 7 }, undefined, true);
+  await drag('raw', { x: rope.x + rope.width, y: rope.y + 14 }, undefined, true);
   const slot = await card('raw').getAttribute('style');
   assert.match(slot, /100%/); await drag('raw', { x: 1100, y: 650 }, 'normalize');
   await drag('raw', await center(step('receive')), 'normalize');
   assert.equal(await card('raw').getAttribute('style'), slot);
   await toggle.click(); assert.equal(await dispenser.count(), 0); await toggle.click();
+  await page.waitForFunction(expected => [...document.querySelectorAll('.hung[data-token=raw]')].some(el =>
+    el.getBoundingClientRect().width && el.getAttribute('style') === expected), slot);
   assert.equal(await card('raw').getAttribute('style'), slot);
   await card('raw').hover(); assert.match(await card('raw').innerText(), /q_score: "95"/);
   await page.screenshot({ path: path.join(run, 'rope.png') });
@@ -172,6 +200,8 @@ try {
   await arrow.evaluate(button => { button.click(); button.click(); });
   await popup.waitFor({ state: 'hidden' }); await page.waitForTimeout(430);
   assert.deepEqual(await held(), ['guide','record','removed']);
+  await page.mouse.move(1050, 370); await page.waitForTimeout(900);
+  await page.screenshot({ path: path.join(run, 'three-hung.png') });
   await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await checkCenters();
   assert.notEqual(await icon.locator('path').getAttribute('d'), splitShape); await arrow.click();
   await page.waitForTimeout(430); assert.deepEqual(await held(), ['guide','receipt','record','removed']);
@@ -182,19 +212,20 @@ try {
   await chooseLoop(page, 'answer'); assert.deepEqual(await held(), ['guide','raw','receipt','record']);
   await page.reload(); await toggle.waitFor(); await collapse(); assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
   await toggle.click(); assert.deepEqual(await held(), ['guide']);
-  const accents = new Set(), category = await card('guide').evaluate(el => getComputedStyle(el, '::before').backgroundColor);
+  const accents = new Set(), category = await card('guide').evaluate(el => getComputedStyle(el, '::before').backgroundImage);
   for (const theme of ['white', 'blue', 'black']) {
     await page.locator('[popovertarget=reader-theme-menu]').click(); await page.locator('[data-theme-choice=' + theme + ']').click();
     const cord = await graph.locator('.cord').evaluate(el => getComputedStyle(el).stroke);
     assert.equal(await dispenser.evaluate(el => getComputedStyle(el).color), cord);
-    assert.equal(await card('guide').evaluate(el => getComputedStyle(el, '::before').backgroundColor), category);
+    assert.equal(await card('guide').evaluate(el => getComputedStyle(el.querySelector('.token-meta i')).backgroundColor), 'rgb(170, 122, 32)');
+    assert.match(category, /linear-gradient/);
     accents.add(cord);
     await page.screenshot({ path: path.join(run, theme + '-rope.png') });
   }
   assert.ok(accents.size >= 2);
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.setViewportSize({ width: 970, height: 630 });
   await dispenser.focus(); await page.keyboard.press('Space'); await card('raw').press('Enter');
-  const narrowRope = await box(graph.locator('.cards-rope'));
+  const narrowRope = await box(graph.locator('.hang-track'));
   await drag('raw', {x: narrowRope.x + 4, y: narrowRope.y + 7}, undefined, true);
   await give('raw','normalize');
   assert.equal(await icon.evaluate(el => el.getAnimations().length), 0);
@@ -237,6 +268,11 @@ try {
   await dispenser.click(); await graph.locator('.ground[data-token=raw]').waitFor();
   const side = await box(dispenser), body = await box(step('receive'));
   assert.ok(side.x + side.width <= body.x && Math.abs(side.y + side.height / 2 - body.y - body.height / 2) < 3);
+  await page.getByRole('button', {name:'文件依赖图', exact:true}).click();
+  const dependencyCard = page.locator('[data-file="normalize.mjs"]:visible');
+  assert.deepEqual(await naturalSize(dependencyCard), [228,67]);
+  await dependencyCard.click();
+  await page.screenshot({path:path.join(run,'dependency.png')});
   assert.deepEqual(errors, []);
   console.log('SC-017–019 completed; project bytes and write requests verified before intentional canvas navigation.');
 } catch (error) {

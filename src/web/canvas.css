@@ -436,7 +436,8 @@
   .graph-area .vue-flow__node:not(.dragging, .vue-flow__node-dragging) .file-node:hover { translate: 0 -2px; }
 }
 .graph-area .vue-flow__node:is(.dragging, .vue-flow__node-dragging) .file-node { translate: 0 0; transition: none; }
-.loop-node { justify-content: center; gap: 2px; background: var(--paper); border-radius: 12px; }
+.loop-node { justify-content: center; gap: 4px; padding: 11px 14px 12px; background: var(--paper); border-radius: 12px; }
+.file-node.library-node { padding: 10px 14px; gap: 4px; }
 .loop-node .loop-node-number { order: -1; color: var(--secondary); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; }
 .loop-node > span { font-size: 15px; line-height: 20px; font-weight: 600; }
 .loop-step { margin: 0; padding: 0; border: 0; }

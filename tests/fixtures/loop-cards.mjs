@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cli } from './dependency-canvas.mjs';
+import { applyGraphUpdate, cli } from './dependency-canvas.mjs';
 import { fixedArgs } from './loop-authoring.mjs';
 
 const source = {
@@ -91,6 +91,13 @@ export async function buildCardsProject(run) {
     await writeFile(path.join(current, name + '.md'), '<!-- aftertaste:document commit=' + commit + ' -->\n\n<!-- aftertaste:block id=' + node.block_id +
       ' lines=1-' + lines.length + ' -->\n' + nodes.filter(n => n.path === name).map(n => n.explanation).join('\n\n') + '\n<!-- aftertaste:end -->\n');
   }
+  await applyGraphUpdate({ projectRoot, commit }, {
+    register: Object.keys(source),
+    reviews: [
+      { path: 'answer.mjs', analysis: 'reviewed', dependencies: [{ path: 'normalize.mjs', reason: '调用 normalize，分离成绩记录和调试字段。' }] },
+      { path: 'normalize.mjs', analysis: 'reviewed', dependencies: [] },
+    ],
+  });
   const command = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], options)).result;
   const input = path.resolve(run, 'loop.json'), draft = path.resolve(run, 'input-cards.json');
   for (const id of ids) {

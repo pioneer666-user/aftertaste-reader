@@ -4,6 +4,9 @@ import type { LoopCards, LoopTrade as TradeRule } from '../core/loop-cards.js';
 import { translate, type Language } from './i18n.js';
 import LoopCardFace from './LoopCardFace.vue';
 import LoopTrade from './LoopTrade.vue';
+import LoopCardPaper from './LoopCardPaper.vue';
+import { useLoopRope } from './loop-rope.js';
+import { playCardSound } from './loop-card-sounds.js';
 import './loop-cards.css';
 
 const props = defineProps<{ deck: LoopCards; graph: HTMLElement; visible: boolean; language: Language }>();
@@ -21,39 +24,34 @@ const steps = ref(new Map<string, StepBox>()), size = ref({ w: 0, h: 0 }), dialo
 const stepElement = (node: string) => props.graph.querySelector<HTMLElement>('[data-step="' + CSS.escape(node) + '"]');
 const token = (id: string) => layer.value?.querySelector<HTMLButtonElement>('[data-token="' + CSS.escape(id) + '"]');
 const matches = computed(() => props.deck.trades.filter(rule => drag.value?.moved && hand.value.has(drag.value.id) && rule.input?.card === drag.value.id));
-const track = ref<HTMLElement>(), recoil = ref(0);
-let springFrame = 0;
-function settleRope() {
-  cancelAnimationFrame(springFrame);
-  recoil.value = 0;
+const track = ref<HTMLElement>(), trackWidth = ref(1);
+const issued = ref(new Set<string>());
+function dropStep(x: number, y: number) {
+  const step = document.elementFromPoint(x, y)?.closest<HTMLElement>('.loop-node');
+  return step && props.graph.contains(step) ? step.dataset.step : undefined;
 }
-function pluck() {
-  settleRope();
-  if (reduced()) return;
-  const start = performance.now();
-  function swing(now: number) {
-    const t = Math.min(1, (now - start) / 440);
-    recoil.value = 7 * (1 - t) ** 2 * Math.sin(3 * Math.PI * t);
-    if (t < 1) springFrame = requestAnimationFrame(swing);
-  }
-  springFrame = requestAnimationFrame(swing);
-}
-const ropeY = (at: number) => 4 + 4 * (11 + recoil.value) * at * (1 - at);
-const cordPath = computed(() => 'M0 4 Q200 ' + (26 + 2 * recoil.value) + ' 400 4');
 function landing(x: number, y: number, id: string) {
   const line = track.value?.getBoundingClientRect();
-  if (!line || line.width <= 0 || x < line.left - 6 || x > line.right + 6) return;
+  if (!line || line.width <= 0 || x < line.left - 24 || x > line.right + 24 || y < line.top - 10 || y > line.top + 132) return;
+  if (dropStep(x, y)) return;
   const wanted = clamp((x - line.left) / line.width, 0, 1);
-  const dy = y - line.top - ropeY(wanted);
-  if (dy < -18 || dy > 38) return;
   // Leave a grabbable edge even when dropping onto another card's hanger.
   const occupied = [...hand.value].filter(([key]) => key !== id).map(([, at]) => at);
-  const gap = Math.min(28 / line.width, 0.48 / Math.max(1, occupied.length));
+  const gap = Math.min(124 / line.width, 0.48 / Math.max(1, occupied.length));
   const candidates = [wanted, 0, 1, ...occupied.flatMap(at => [at - gap, at + gap])];
   return candidates.filter(at => at >= 0 && at <= 1 && occupied.every(other => Math.abs(at - other) >= gap - 1e-6))
     .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0] ?? wanted;
 }
 const target = computed(() => drag.value?.moved ? landing(drag.value.x, drag.value.y, drag.value.id) : undefined);
+const load = computed(() => 34 + Math.min(hand.value.size, 8) * 4.2 + (target.value === undefined ? 0 : 8));
+const rope = useLoopRope(() => load.value, reduced);
+const ropeY = (at: number) => 14 + 4 * rope.sag.value * at * (1 - at);
+function cardAngle(id: string, at: number) {
+  const slope = 4 * rope.sag.value * (1 - 2 * at) / trackWidth.value;
+  return Math.atan(slope) * 180 / Math.PI * .62 + (rope.swings.get(id)?.angle ?? 0);
+}
+const cordPath = computed(() => 'M0 14 Q' + trackWidth.value / 2 + ' ' + (14 + 2 * rope.sag.value) + ' ' + trackWidth.value + ' 14');
+watch(load, () => { if (props.visible) rope.wake(); });
 
 function nextSlot() {
   const used = [...hand.value.values()].sort((a, b) => a - b);
@@ -69,13 +67,17 @@ function nextSlot() {
 function reset() {
   hand.value = new Map(props.deck.initial_cards.map((id, i, all) => [id, (i + 1) / (all.length + 1)]));
   ground.value.clear();
+  issued.value.clear();
   close(false);
   drag.value = undefined;
 }
 watch(() => JSON.stringify(props.deck), reset, { immediate: true });
-watch(() => props.visible, visible => { if (!visible) { close(false); drag.value = undefined; settleRope(); } });
+watch(() => props.visible, visible => {
+  if (visible) rope.pluck(hand.value.keys(), 8);
+  else { close(false); drag.value = undefined; rope.settle(); }
+});
 watchEffect(() => emit('busy', !!(pending.value || full.value || drag.value)));
-onUnmounted(() => { settleRope(); emit('busy', false); });
+onUnmounted(() => { rope.settle(); emit('busy', false); });
 
 // The canvas owns node positions and zoom. Observe its rendered geometry only while the tool is open.
 watchEffect(cleanup => {
@@ -85,6 +87,7 @@ watchEffect(cleanup => {
   function measure() {
     frame = 0;
     const bounds = el!.getBoundingClientRect();
+    if (track.value?.clientWidth) trackWidth.value = track.value.clientWidth;
     size.value = { w: bounds.width, h: bounds.height };
     const boxes = new Map<string, StepBox>();
     for (const node of graph.querySelectorAll<HTMLElement>('[data-step]')) {
@@ -117,21 +120,36 @@ const dialogAt = computed(() => {
   const y = x < box.x + box.w && x + w > box.x ? box.y + box.h + 10 : box.y + (box.h - h) / 2;
   return { left: clamp(x, 8, size.value.w - w - 8) + 'px', top: clamp(y, 8, size.value.h - h - 8) + 'px' };
 });
-function animate(el: HTMLElement | undefined | null, frames: Keyframe[], duration: number) {
-  if (el && !reduced()) el.animate(frames, { duration, easing: 'cubic-bezier(.2,.75,.22,1)' });
+function animate(el: HTMLElement | undefined | null, frames: Keyframe[], duration: number, delay = 0) {
+  if (el && !reduced()) return el.animate(frames, { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.2,.75,.22,1)' });
+}
+function fly(el: HTMLElement | undefined | null, from: { x: number; y: number }, duration: number, delay = 0, arc = true) {
+  if (!el || reduced()) return;
+  const box = el.getBoundingClientRect();
+  const dx = from.x - box.x - box.width / 2, dy = from.y - box.y - box.height / 2;
+  const lift = arc ? clamp(Math.hypot(dx, dy) * .34, 58, 110) : 0;
+  return animate(el, [
+    { translate: dx + 'px ' + dy + 'px', rotate: '-9deg', scale: '.85' },
+    { translate: dx * .45 + 'px ' + (dy * .45 - lift) + 'px', rotate: '5deg', offset: .55 },
+    { translate: '0 0', rotate: '0deg', scale: '1' },
+  ], duration, delay);
 }
 function issue(node: string) {
   if (!props.visible || pending.value || full.value || drag.value) return;
-  animate(stepElement(node), [{ scale: '1' }, { scale: '1.05 .88', offset: .32 }, { scale: '.98 1.04', offset: .68 }, { scale: '1' }], 320);
+  playCardSound('deal');
+  animate(stepElement(node), [{ scale: '1' }, { scale: '1.08 .85', offset: .24 }, { scale: '.95 1.07', offset: .52 },
+    { scale: '1.02 .98', offset: .76 }, { scale: '1' }], 480);
   for (const trade of props.deck.trades.filter(rule => rule.node === node && !rule.input)) {
     for (const id of trade.outputs) {
       if (ground.value.has(id) || hand.value.has(id)) continue;
       ground.value.set(id, node);
-      nextTick(() => animate(token(id), [{ translate: '0 -28px', opacity: .2 }, { translate: '0 3px' }, { translate: '0 0', opacity: 1 }], 340));
+      issued.value.add(node);
+      const box = stepElement(node)?.getBoundingClientRect();
+      if (box) nextTick(() => fly(token(id), { x: box.x + box.width * .52, y: box.y + box.height * .55 }, 440, 145));
     }
   }
 }
-defineExpose({ issue });
+defineExpose({ issue, issued });
 const loose = computed(() => {
   const counts = new Map<string, number>();
   return [...ground.value].flatMap(([id, node]) => {
@@ -139,20 +157,23 @@ const loose = computed(() => {
     if (!s || s.x + s.w < 0 || s.x > size.value.w || s.y + s.h < 0 || s.y > size.value.h) return [];
     const i = counts.get(node) ?? 0;
     counts.set(node, i + 1);
-    return [{ id, x: clamp(s.x + s.w / 2 - 42, 4, size.value.w - 88), y: clamp(s.y + s.h + 7 + i * 35, 0, size.value.h - 32) }];
+    return [{ id, x: clamp(s.x + s.w / 2 - 74, 4, size.value.w - 152), y: clamp(s.y + s.h + 28 + i * 72, 4, size.value.h - 70) }];
   });
 });
-function hang(id: string, at: number, from?: { x: number; y: number }) {
+function hang(id: string, at: number, from?: { x: number; y: number }, tossed = true) {
   ground.value.delete(id);
   hand.value.set(id, at);
-  pluck();
   nextTick(() => {
     const el = token(id);
-    if (!el || !from) return;
-    const box = el.getBoundingClientRect();
-    animate(el, [{ translate: (from.x - box.x - box.width / 2) + 'px ' + (from.y - box.y - box.height / 2) + 'px', rotate: '-5deg' },
-      { translate: '0 1px', rotate: '4deg', offset: .63 }, { translate: '0 0', rotate: '-2deg', offset: .83 },
-      { translate: '0 0', rotate: '0deg' }], 390);
+    const catchCard = () => {
+      if (props.visible && token(id) === el && hand.value.get(id) === at) {
+        rope.pluck(hand.value.keys(), 11, id, at < .5 ? 10 : -10);
+        playCardSound('clip');
+      }
+    };
+    const flight = from && fly(el, from, tossed ? 380 : 120, 0, tossed);
+    if (flight) flight.onfinish = catchCard;
+    else catchCard();
   });
 }
 function close(focus = true) {
@@ -168,12 +189,14 @@ function confirm() {
   const origin = box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   close(false);
   if (trade.input.use === 'consume') hand.value.delete(trade.input.card);
+  playCardSound('trade');
   for (const id of trade.outputs) if (!hand.value.has(id)) hang(id, nextSlot(), origin);
   nextTick(() => (token(trade.outputs[0] ?? trade.input!.card) ?? stepElement(trade.node))?.focus({ preventScroll: true }));
 }
 function activate(id: string) {
   if (pending.value || full.value) return;
   if (ground.value.has(id)) {
+    playCardSound('lift');
     const bounds = token(id)?.getBoundingClientRect();
     hang(id, nextSlot(), bounds && { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
     nextTick(() => token(id)?.focus({ preventScroll: true }));
@@ -188,9 +211,13 @@ function start(e: PointerEvent, id: string) {
 function move(e: PointerEvent) {
   const d = drag.value;
   if (!d || e.pointerId !== d.pointer) return;
-  d.tilt = clamp((e.clientX - d.x) * .45, -8, 8);
+  d.tilt = clamp((e.clientX - d.x) * .65, -13, 13);
   d.x = e.clientX; d.y = e.clientY;
-  if (Math.hypot(d.x - d.startX, d.y - d.startY) > 4) d.moved = true;
+  if (!d.moved && Math.hypot(d.x - d.startX, d.y - d.startY) >= 6) {
+    d.moved = true;
+    playCardSound('lift');
+    if (hand.value.has(d.id)) rope.pluck(hand.value.keys(), -6);
+  }
 }
 function release(e: PointerEvent) {
   const d = drag.value;
@@ -200,14 +227,15 @@ function release(e: PointerEvent) {
   if (!d.moved) { activate(d.id); return; }
   const x = e.clientX, y = e.clientY, at = landing(x, y, d.id);
   if (at !== undefined) {
-    hang(d.id, at, { x, y }); return;
+    hang(d.id, at, { x, y }, false); return;
   }
-  const node = document.elementFromPoint(x, y)?.closest('.loop-node');
-  const canvasNode = node && props.graph.contains(node) ? node.getAttribute('data-step') : null;
+  const canvasNode = dropStep(x, y);
   const trade = allowed.find(rule => rule.node === canvasNode);
   if (trade) { pending.value = trade; nextTick(() => dialog.value?.focus({ preventScroll: true })); return; }
-  const rect = token(d.id)?.getBoundingClientRect();
-  if (rect) animate(token(d.id), [{ translate: (x - rect.x - rect.width / 2) + 'px ' + (y - rect.y - rect.height / 2) + 'px' }, { translate: '0 0' }], 330);
+  playCardSound('return');
+  if (canvasNode) animate(stepElement(canvasNode), [{translate:'0'}, {translate:'-6px'}, {translate:'6px'}, {translate:'-4px'}, {translate:'3px'}, {translate:'0'}], 380);
+  const returning = fly(token(d.id), {x, y}, 340, 0, false);
+  if (returning) returning.onfinish = () => { if (props.visible && hand.value.has(d.id)) rope.pluck(hand.value.keys(), 5); };
 }
 function escape(e: KeyboardEvent) {
   if (e.key !== 'Escape' || !(pending.value || full.value || drag.value)) return;
@@ -223,16 +251,16 @@ watchEffect(cleanup => {
   <div v-show="visible" ref="layer" class="cards-layer" @pointermove="move" @pointerup="release" @pointercancel="drag = undefined"
     @lostpointercapture="drag = undefined" :data-dragging="drag?.moved || undefined">
     <div class="cards-rope" :aria-label="t('cardsHand')" role="group">
-      <svg viewBox="0 0 400 22" preserveAspectRatio="none" aria-hidden="true">
-        <path class="cord-shadow" :d="cordPath" transform="translate(0 1)"/><path class="cord" :d="cordPath"/>
-        <path class="cord-twist" :d="cordPath"/><path class="cord-glint" :d="cordPath" transform="translate(0 -1)"/>
-        <circle cx="0" cy="4" r="3"/><circle cx="400" cy="4" r="3"/>
+      <svg aria-hidden="true">
+        <path class="cord-shadow" :d="cordPath" transform="translate(0 3)"/><path class="cord" :d="cordPath"/>
+        <path class="cord-glint" :d="cordPath" transform="translate(0 -.6)"/>
+        <g v-for="x in [0, trackWidth]" :key="x"><circle class="cord-eye" :cx="x" cy="14" r="6.5"/><circle :cx="x" cy="14" r="2.4"/></g>
       </svg>
       <div ref="track" class="hang-track">
         <button v-for="[id, at] in hand" :key="id" class="card-token hung" :data-token="id" :data-color="faces.get(id)!.color"
-          :class="{ lifted: drag?.moved && drag.id === id }" :style="{left: (at * 100) + '%', top: ropeY(at) + 'px'}"
+          :class="{ lifted: drag?.moved && drag.id === id }" :style="{left: (at * 100) + '%', top: ropeY(at) + 'px', '--angle': cardAngle(id, at) + 'deg'}"
           :aria-label="faces.get(id)!.category + ' · ' + faces.get(id)!.name" @pointerdown="start($event, id)" @click="!$event.detail && activate(id)">
-          <span>{{ faces.get(id)!.name }}</span><small class="token-tip">{{ faces.get(id)!.preview || faces.get(id)!.body }}</small>
+          <LoopCardPaper :card="faces.get(id)!"/><small class="token-tip"><b>{{ faces.get(id)!.name }}</b><code>{{ faces.get(id)!.preview || faces.get(id)!.body }}</code></small>
         </button>
         <i v-if="target !== undefined && drag" class="hang-target" :data-color="faces.get(drag.id)!.color" aria-hidden="true"
           :style="{left: (target * 100) + '%', top: ropeY(target) + 'px'}"/>
@@ -240,12 +268,12 @@ watchEffect(cleanup => {
     </div>
     <button v-for="item in loose" :key="item.id" class="card-token ground" :data-token="item.id" :data-color="faces.get(item.id)!.color"
       :class="{ lifted: drag?.moved && drag.id === item.id }" :style="{left: item.x + 'px', top: item.y + 'px'}" :aria-label="t('cardsIssue') + ' · ' + faces.get(item.id)!.name"
-      @pointerdown="start($event, item.id)" @click="!$event.detail && activate(item.id)">＋ {{ faces.get(item.id)!.name }}</button>
+      @pointerdown="start($event, item.id)" @click="!$event.detail && activate(item.id)"><LoopCardPaper :card="faces.get(item.id)!"/><span class="pickup-mark" aria-hidden="true">↑</span></button>
     <template v-for="rule in matches" :key="rule.id">
       <span v-if="steps.get(rule.node)" class="card-match" :data-match="rule.node" :aria-label="t('cardsMatch')"
         :style="{left: (steps.get(rule.node)!.x + steps.get(rule.node)!.w / 2) + 'px', top: steps.get(rule.node)!.y + 'px'}">⇄</span>
     </template>
-    <div v-if="drag?.moved" class="card-token card-ghost" :data-color="faces.get(drag.id)!.color" :style="{left: drag.x + 'px', top: drag.y + 'px', '--tilt': drag.tilt + 'deg'}">{{ faces.get(drag.id)!.name }}</div>
+    <div v-if="drag?.moved" class="card-token card-ghost" :data-color="faces.get(drag.id)!.color" :style="{left: drag.x + 'px', top: drag.y + 'px', '--tilt': drag.tilt + 'deg'}"><LoopCardPaper :card="faces.get(drag.id)!"/></div>
     <section v-if="pending?.input || full" ref="dialog" class="card-dialog" :class="{ 'card-full': full }" :style="pending ? dialogAt : {}"
       role="dialog" tabindex="-1" :aria-label="full ? faces.get(full)!.name : t('cardsConfirm')">
       <LoopTrade v-if="pending?.input" :trade="pending" :faces="faces" :language="language"

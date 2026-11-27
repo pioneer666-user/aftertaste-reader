@@ -46,8 +46,8 @@ button.dependency-card {
   grid-template: auto auto / minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
-  gap: 2px 8px;
-  padding: 0 16px;
+  gap: 4px 8px;
+  padding: 0 14px;
   border: 0;
   border-radius: 0;
   background: transparent;

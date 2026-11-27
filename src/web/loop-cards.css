@@ -7,63 +7,91 @@
 .cards-layer [data-color="red"] { --card-color: #b65b55; }
 .cards-layer [data-color="yellow"] { --card-color: #aa7a20; }
 .cards-rope {
-  position: absolute; top: 42px; left: 50%; transform: translateX(-50%);
-  width: clamp(110px, 54%, 440px); height: 52px;
+  position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+  width: min(760px, max(56vw, 440px), calc(100% - 140px)); height: 150px;
 }
-.cards-rope svg { position: absolute; left: 4px; width: calc(100% - 8px); height: 22px; overflow: visible; fill: var(--accent); }
-.cards-rope path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.cord-shadow { stroke: color-mix(in srgb, var(--accent) 60%, var(--shadow-ink)); stroke-width: 3.6; }
-.cord { stroke: var(--accent); stroke-width: 3.6; }
-.cord-twist { stroke: color-mix(in srgb, var(--accent) 76%, white); stroke-width: 2; stroke-dasharray: 1 4; }
-.cord-glint { stroke: color-mix(in srgb, white 54%, var(--accent)); stroke-width: .75; }
-.hang-track { position: absolute; inset: 0 4px; }
+.cards-rope > svg, .hang-track { position: absolute; inset: 0 14px; }
+.cards-rope > svg { width: calc(100% - 28px); height: 100%; overflow: visible; fill: var(--accent); }
+.cards-rope path { fill: none; stroke-linecap: round; }
+.cord-shadow { stroke: color-mix(in srgb, var(--shadow-ink) 13%, transparent); stroke-width: 4; }
+.cord { stroke: var(--accent); stroke-width: 2.9; }
+.cord-glint { stroke: color-mix(in srgb, white 52%, var(--accent)); stroke-width: 1; stroke-dasharray: 5 5; }
+.cord-eye { fill: var(--paper); stroke: var(--accent); stroke-width: 2; }
 .hang-target {
-  position: absolute; z-index: 3; width: 12px; height: 8px; transform: translate(-50%, -50%);
-  background: var(--card-color); border: 2px solid var(--paper); border-radius: 4px; outline: 1px solid var(--card-color);
+  position: absolute; z-index: 4; box-sizing: border-box; width: 12px; height: 12px; transform: translate(-50%, -50%);
+  background: var(--card-color); border: 2px solid var(--paper); border-radius: 50%;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--card-color) 20%, transparent);
 }
 .card-token {
-  position: absolute; pointer-events: auto; touch-action: none; user-select: none; cursor: grab;
-  border: 1px solid color-mix(in srgb, var(--card-color) 56%, var(--divider));
-  border-top: 3px solid var(--card-color); border-radius: 4px 4px 6px 6px;
-  background: color-mix(in srgb, var(--card-color) 13%, var(--paper)); color: var(--text);
-  font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.35;
-  padding: 5px 9px; min-height: 28px; max-width: 90px; box-shadow: 0 3px 6px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
+  position: absolute; width: 122px; height: 58px; box-sizing: border-box; padding: 0; border: 0;
+  color: var(--text); background: transparent; font: inherit; text-align: left;
+  pointer-events: auto; touch-action: none; user-select: none; cursor: grab;
 }
-.card-token > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.card-token.hung { transform: translateX(-50%); transform-origin: top center; margin-top: 2px; }
-.card-token.lifted { opacity: 0; pointer-events: none; }
-.card-token.hung::before { content: ''; position: absolute; width: 12px; height: 5px; background: var(--card-color); top: -5px; left: calc(50% - 6px); border-radius: 3px 3px 0 0; }
+.token-paper {
+  position: relative; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between;
+  width: 100%; height: 100%; padding: 10px 9px 7px; overflow: hidden; border-radius: 10px; corner-shape: squircle;
+  border: 1.5px solid color-mix(in srgb, var(--card-color) 55%, var(--paper)); background: var(--paper);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow-ink) 11%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-ink) 7%, transparent);
+}
+.token-paper::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; background: var(--card-color); }
+.token-title, .token-meta { display: flex; align-items: center; gap: 6px; }
+.token-title svg { flex: none; width: 13px; height: 13px; color: var(--card-color); }
+.token-title b, .token-meta span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.token-title b { font-size: 12px; line-height: 17px; }
+.token-meta { justify-content: space-between; color: var(--secondary); font: 10px/14px ui-monospace, monospace; }
+.token-meta i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--card-color); }
+.card-token.hung { margin-left: -61px; margin-top: 2px; transform: rotate(var(--angle)); transform-origin: 50% 0; }
+.card-token.hung::before {
+  content: ''; position: absolute; z-index: 1; left: calc(50% - 6px); top: -6px; width: 12px; height: 11px; border-radius: 3px;
+  background: linear-gradient(color-mix(in srgb, var(--card-color) 68%, white), var(--card-color) 60%, color-mix(in srgb, var(--card-color) 78%, var(--shadow-ink)));
+  box-shadow: inset 0 -1px 1px color-mix(in srgb, var(--shadow-ink) 28%, transparent);
+}
+.card-token.lifted { opacity: .2; pointer-events: none; }
+.cards-layer[data-dragging] .card-token { pointer-events: none; }
 .card-token:is(:hover,:focus-visible) { z-index: 2; }
 .token-tip {
-  display: none; position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: min(200px, 35vw); padding: 6px 9px; overflow-wrap: anywhere;
-  border: 1px solid var(--divider); border-radius: 5px; background: var(--paper); color: var(--text);
-  font: 12px/1.5 ui-monospace, monospace; box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow-ink) 12%, transparent);
+  display: none; position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%) rotate(calc(-1 * var(--angle)));
+  width: max-content; max-width: min(224px, 35vw); padding: 9px 12px; overflow-wrap: anywhere;
+  border: 1px solid var(--divider); border-radius: 10px; background: var(--paper); color: var(--text);
+  font-size: 12px; line-height: 1.5; box-shadow: 0 5px 16px color-mix(in srgb, var(--shadow-ink) 13%, transparent);
 }
-.cards-layer:not([data-dragging]):not(:has(.card-dialog)) .hung:is(:hover,:focus-visible) .token-tip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.card-token.ground { max-height: 32px; overflow: hidden; }
-.card-ghost { position: fixed; transform: translate(-50%,-50%); pointer-events: none; z-index: 3; }
-.cards-layer:has(.hang-target) .card-ghost { margin-top: 22px; }
+.token-tip code { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 12px; }
+.cards-layer:not([data-dragging]):not(:has(.card-dialog)) .hung:is(:hover,:focus-visible) .token-tip { display: block; }
+.card-token.ground { width: 148px; height: 64px; transform: rotate(-2.5deg); }
+.pickup-mark { position: absolute; right: -5px; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--card-color); color: var(--paper); text-align: center; line-height: 20px; }
+.card-ghost { position: fixed; width: 142px; height: 60px; transform: translate(-50%,-50%); pointer-events: none; z-index: 3; }
+.cards-layer:has(.hang-target) .cards-rope { z-index: 4; }
 .card-match { position: absolute; transform: translate(-50%,-80%); padding: 0 9px; border-radius: 20px; background: var(--accent); color: var(--paper); font-weight: bold; }
+.cards-toggle[aria-pressed="true"] { color: var(--accent); background: var(--current-hover); }
+.card-dispenser {
+  position: absolute; right: calc(100% + 10px); top: 50%; translate: 0 -50%; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; width: 52px; padding: 7px 5px 6px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 47%, var(--paper)); border-radius: 12px; corner-shape: squircle;
+  color: var(--accent); background: linear-gradient(var(--paper), color-mix(in srgb, var(--accent) 6%, var(--paper)));
+  font-family: inherit; font-size: 10px; line-height: 1.1; font-weight: 700; cursor: pointer;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 13%, transparent), 0 2px 0 color-mix(in srgb, var(--accent) 27%, var(--paper));
+}
+.card-dispenser::after { content: ''; position: absolute; pointer-events: none; left: 100%; top: 35%; bottom: 35%; width: 10px; border-block: 1.5px solid color-mix(in srgb, var(--accent) 38%, var(--paper)); }
+.card-dispenser.emitted { border-style: dashed; }
+.dispenser-slot { width: 24px; height: 22px; display: grid; justify-items: center; align-items: end; overflow: hidden; border-radius: 5px; background: var(--accent); box-shadow: inset 0 2px 4px #0004; }
+.dispenser-slot i { position: relative; width: 16px; height: 15px; border-radius: 3px 3px 0 0; background: var(--paper); transform: translateY(4px); }
+.dispenser-slot i::before, .dispenser-slot i::after { content: ''; position: absolute; top: 4px; left: 3px; width: 9px; height: 2px; border-radius: 1px; background: var(--accent); }
+.dispenser-slot i::after { top: 8px; width: 6px; opacity: .6; }
+.card-dispenser:hover { border-color: var(--accent); }
+.card-dispenser:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-dispenser:disabled { cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
-  .card-ghost { transform: translate(-50%,-50%) rotate(var(--tilt)); }
-  .hung { transition: transform 130ms ease-out; }
-  .cards-layer:not([data-dragging]):not(:has(.card-dialog)) .hung:is(:hover,:focus-visible) { transform: translate(-50%, -2px) scale(1.05); }
+  .cards-rope { animation: rope-arrive .48s cubic-bezier(.34,1.28,.64,1); }
+  @keyframes rope-arrive { from { translate: 0 -150px; opacity: 0; } }
+  .card-ghost { transform: translate(-50%,-50%) rotate(var(--tilt)) scale(1.04); }
+  .hung .token-paper, .dispenser-slot i, .card-dispenser { transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+  .cards-layer:not([data-dragging]):not(:has(.card-dialog)) .hung:is(:hover,:focus-visible) .token-paper { transform: translateY(-3px) scale(1.045); }
+  .card-dispenser:hover { transform: translateX(-3px); }
+  .card-dispenser:hover .dispenser-slot i { transform: translateY(-1px); }
+  .card-dispenser:active { transform: translateX(-6px) scale(.96); }
   .card-match { animation: card-beacon 1s ease-in-out infinite alternate; }
   @keyframes card-beacon { to { translate: 0 -4px; } }
 }
-.cards-toggle[aria-pressed="true"] { color: var(--accent); background: var(--current-hover); }
-.card-dispenser {
-  position: absolute; right: calc(100% + 5px); top: 50%; transform: translateY(-50%);
-  display: grid; place-items: center; width: 30px; height: 34px; padding: 0;
-  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--divider)); border-radius: 8px; corner-shape: squircle;
-  color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--paper)); cursor: pointer;
-}
-.card-dispenser svg { width: 19px; height: 19px; }
-.card-dispenser:hover { background: color-mix(in srgb, var(--accent) 13%, var(--paper)); border-color: currentColor; }
-.card-dispenser:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.card-dispenser:active { background: color-mix(in srgb, var(--accent) 23%, var(--paper)); }
-.card-dispenser:disabled { cursor: default; }
 .card-dialog {
   pointer-events: auto; position: absolute; display: flex; flex-direction: column; gap: 0;
   width: min(520px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow: hidden;

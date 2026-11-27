@@ -21,8 +21,9 @@ import { useStepPreview } from './step-preview-state.js';
 import LoopAnnotation from './LoopAnnotation.vue';
 import LoopExamplePicker from './LoopExamplePicker.vue';
 import LoopCards from './LoopCards.vue';
+import { cardSoundOn } from './loop-card-sounds.js';
 import LoopReading from './LoopReading.vue';
-import { groupBounds, maxZoom, minZoom, moveMembers, nodeSize, rearrange, reconcileLayout, renewedPaths, updateGroup } from '../core/canvas-layout.js';
+import { groupBounds, librarySize, maxZoom, minZoom, moveMembers, nodeSize, rearrange, reconcileLayout, renewedPaths, updateGroup } from '../core/canvas-layout.js';
 import type { CanvasGroup, CanvasLayout, Point } from '../core/canvas-layout.js';
 import { relationKey, switchVisibility } from '../core/switch-visibility.js';
 import SwitchDirections from './SwitchDirections.vue';
@@ -400,8 +401,11 @@ const transfers = computed(() => {
 
 function dimensions(id: string) {
   const measured = findNode(nodeId(id))?.dimensions;
-  return measured?.width && measured.height ? measured : nodeSize;
+  if (measured?.width && measured.height) return measured;
+  if (isLegendKey(id) && legends.value.some(legend => legendKey(legend.id) === id && isLibrary(legend))) return librarySize;
+  return { width: nodeSize.width, height: stepHeight(id) };
 }
+const stepHeight = (id: string) => cardSources.value.has(id) ? 72 : nodeSize.height;
 
 function readingIds(value: CanvasReading | LoopCanvasReading): string[] {
   if ('graph' in value) return canvasIds(value.graph);
@@ -518,12 +522,12 @@ function render() {
     }),
     ...nodes.value.map((node): Node => ({
       id: nodeId(node.key), type: 'canvasFile', position: { ...current.positions[node.key]! }, data: node,
-      style: { width: nodeSize.width + 'px', height: nodeSize.height + 'px' },
+      style: { width: nodeSize.width + 'px', height: stepHeight(node.key) + 'px' },
     })),
     ...visibleLegends.value.map((legend): Node => ({
       id: legendKey(legend.id), type: 'canvasLegend', position: { ...current.positions[legendKey(legend.id)]! },
       data: { ...legend, key: legendKey(legend.id) },
-      ...(isLibrary(legend) && { style: { width: nodeSize.width + 'px', height: nodeSize.height + 'px' } }),
+      ...(isLibrary(legend) && { style: { width: librarySize.width + 'px', height: librarySize.height + 'px' } }),
     })),
   ]);
   renderEdges();
@@ -1119,6 +1123,10 @@ onUnmounted(() => {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 4-1m-3 4 2 10 9-2"/><rect x="9" y="4" width="11" height="13" rx="2"/><path d="M12 8h5m-5 3h3"/></svg>
           <span class="canvas-tool-label" aria-hidden="true">{{ t('loopCards') }}</span>
         </button>
+        <button v-if="loop?.cards && cardsOpen" type="button" :aria-label="t('cardSounds')" :aria-pressed="cardSoundOn" @click="cardSoundOn = !cardSoundOn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path v-if="cardSoundOn" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path v-else d="m16 9 5 6m0-6-5 6"/></svg>
+          <span class="canvas-tool-label" aria-hidden="true">{{ t('cardSounds') }}</span>
+        </button>
         <button type="button" :aria-label="t('canvasRefresh')"
           :aria-busy="loading" :disabled="loading || saving || dirty || !idle || !!box" @click="load()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L4 8m0-5v5h5m-5 5a8 8 0 0 0 14 5l2-2m0 5v-5h-5" /></svg>
@@ -1195,11 +1203,10 @@ onUnmounted(() => {
               <span>{{ data.label }}</span>
             </button>
             <button v-if="cardsOpen && active && !toolsCovered && cardSources.has(data.key)" type="button" class="card-dispenser nodrag nopan"
-              :aria-label="t('cardsDispense') + ' · ' + data.label" :title="t('cardsDispense')" :disabled="cardsBusy"
+              :class="{ emitted: cardTable?.issued.has(data.key) }" :aria-label="t('cardsDispense') + ' · ' + data.label" :title="t('cardsDispense')" :disabled="cardsBusy"
               @pointerdown.stop @mousedown.stop @dblclick.stop @click.stop="cardTable?.issue(data.key)">
-              <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3h11A1.5 1.5 0 0 1 17 4.5V8M5 7.5h10M6 8v7.5A1.5 1.5 0 0 0 7.5 17h5a1.5 1.5 0 0 0 1.5-1.5V8M8.5 11h3"/>
-              </svg>
+              <span class="dispenser-slot" aria-hidden="true"><i/></span>
+              <span>{{ t(cardTable?.issued.has(data.key) ? 'cardsDealAgain' : 'cardsDispense') }}</span>
             </button>
             <LoopStepPreview v-if="loopId && previewStep === data.key" :id="flowId + '-step-preview'" :step-id="data.key"
               :explanation="data.step.explanation" :language="language" :leaving="previewLeaving"
