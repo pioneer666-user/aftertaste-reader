@@ -17,6 +17,7 @@ else await buildCardsProject(run);
 const practiceFile = path.join(project, 'docs/aftertaste/loops/practice/current/cards.json');
 const practice = JSON.parse(await readFile(practiceFile, 'utf8'));
 practice.cards.find(card => card.id === 'raw').preview = '原始分数来自表单文本';
+practice.cards.find(card => card.id === 'record').body = '```json\n{"q_score":95}\n```';
 await writeFile(practiceFile, JSON.stringify(practice));
 async function snapshot() {
   const root = path.join(project, 'docs/aftertaste'), hashes = {};
@@ -54,7 +55,14 @@ try {
   }
   const give = async (id, node) => { await drag(id, await center(step(node)), node); await popup.waitFor(); };
   const close = () => popup.getByRole('button', { name: '取消', exact: true }).click();
-  const accept = () => popup.getByRole('button', { name: '确认交换', exact: true }).click();
+  const accept = () => popup.locator('footer').getByRole('button', { name: '确认交换', exact: true }).click();
+  const arrow = popup.locator('.trade-arrow');
+  async function checkCenters() {
+    const stacks = popup.locator('.trade-stack');
+    const left = await center(stacks.first()), right = await center(stacks.last()), middle = await center(arrow);
+    assert.ok(Math.abs(left.y - right.y) <= 1 && Math.abs(left.y - middle.y) <= 1);
+    assert.ok(left.x < middle.x && middle.x < right.x);
+  }
   const collapse = async () => {
     const panel = graph.locator('.loop-reader-toggle');
     if (await panel.getAttribute('aria-expanded') === 'true') await panel.click();
@@ -72,6 +80,7 @@ try {
   await page.waitForTimeout(420);
   await give('raw','normalize');
   assert.match(await popup.locator('[data-face=raw]').innerText(), /原始分数来自表单文本/);
+  assert.equal((await popup.locator('[data-face=record]').innerText()).match(/q_score/g)?.length, 1);
   await close();
   await chooseLoop(page, 'answer'); assert.equal(await graph.locator('.ground[data-token=raw]').count(), 1);
   const rope = await box(graph.locator('.cards-rope'));
@@ -97,6 +106,7 @@ try {
   }
   assert.deepEqual(await popup.locator('.face-value:visible').allTextContents(), ['debug: "trace-7"']);
   assert.equal(await face('removed').locator('.card-prose').isVisible(), false);
+  await checkCenters();
   await popup.locator('[data-face=removed] .face-expand').click();
   assert.match(await popup.locator('[data-face=removed]').innerText(), /只有 removed 进入 audit/);
   const teaching = popup.locator('[data-face=removed] code.language-javascript');
@@ -111,12 +121,12 @@ try {
   await give('raw','normalize'); await page.keyboard.press('Escape'); assert.deepEqual(await held(), ['guide','raw']);
   await give('raw','normalize');
   // A queued second activation on the original control must have no second effect.
-  await popup.locator('.accept').evaluate(button => { button.click(); button.click(); });
+  await arrow.evaluate(button => { button.click(); button.click(); });
   await popup.waitFor({ state: 'hidden' }); await page.waitForTimeout(430);
   assert.deepEqual(await held(), ['guide','record','removed']);
-  await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await accept();
+  await give('record','publish'); assert.match(await dialogText(), /出示后保留/); await checkCenters(); await arrow.click();
   await page.waitForTimeout(430); assert.deepEqual(await held(), ['guide','receipt','record','removed']);
-  await give('removed','audit'); assert.match(await dialogText(), /debug 已进入 audit 数组/); await accept();
+  await give('removed','audit'); assert.match(await dialogText(), /debug 已进入 audit 数组/); await checkCenters(); await accept();
   await step('receive').click(); await graph.locator('.ground[data-token=raw]').waitFor(); await card('raw').click();
   await chooseLoop(page, 'practice'); assert.deepEqual(await held(), ['guide','raw']);
   await chooseLoop(page, 'plain'); await step('receive').waitFor(); assert.equal(await toggle.count(), 0);
@@ -135,6 +145,7 @@ try {
   const sidebar = await box(graph.locator('.canvas-inspector'));
   await face('removed').locator('.face-expand').click();
   await face('removed').locator('code.language-javascript').scrollIntoViewIfNeeded();
+  await checkCenters();
   const floating = await box(popup);
   assert.ok(floating.x + floating.width <= sidebar.x + 1);
   const input = await box(face('raw').locator('code')), footer = await box(popup.locator('footer'));

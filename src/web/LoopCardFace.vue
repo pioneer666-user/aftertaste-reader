@@ -14,12 +14,20 @@ const previewInBody = computed(() => {
   const template = document.createElement('template');
   template.innerHTML = markup.value;
   if ([...template.content.children].some(block => block.textContent?.trim() === preview)) return true;
-  // The same JSON field may be written without quotes around its name in a preview.
-  return [...template.content.querySelectorAll('code.language-json')].some(code =>
-    code.textContent?.split('\n').some(line => {
-      const field = line.trim().replace(/,$/u, '');
-      return field === preview || field.replace(/^"(\w+)"\s*:/u, '$1:') === preview;
-    }));
+  // Compare the original scalar spelling so quotes and numeric precision survive.
+  return [...template.content.querySelectorAll('code.language-json')].some(code => {
+    let found = false;
+    try {
+      JSON.parse(code.textContent ?? '', function (key, value, context?: { source?: string }) {
+        if (key && !Array.isArray(this) && context?.source !== undefined) {
+          found ||= [key, JSON.stringify(key)].some(name =>
+            preview.startsWith(name + ':') && preview.slice(name.length + 1).trim() === context.source);
+        }
+        return value;
+      });
+    } catch { return false; }
+    return found;
+  });
 });
 const previewOnly = computed(() => !props.full && long.value && !expanded.value && !!props.card.preview);
 watch(markup, async (raw, _, cleanup) => {
