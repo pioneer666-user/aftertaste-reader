@@ -175,6 +175,6 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 
 ### Polish & Cross-Cutting Concerns
 
-- [ ] T048 从固定构建运行桌面候选，将起读步骤、重开入口与验证结果写入 `docs/work/2026/11/D064-loop-source-ranges/handoff.md`。
+- [x] T048 从固定构建运行桌面候选，将起读步骤、重开入口与验证结果写入 `docs/work/2026/11/D064-loop-source-ranges/handoff.md`。
 
 **Dependencies & Execution Order** 复用前序基础阶段，直接来源成品来自 008 T019、T020。T046 固定预期后办理 T047，最后验证 T048。
