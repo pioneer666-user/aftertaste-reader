@@ -1197,7 +1197,8 @@ onUnmounted(() => {
             <DependencyCard v-if="!loopId" :label="data.key" :kind="data.analysis" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)) }" :data-file="data.key" v-bind="memberAttributes(data.key)"
               :status="t(data.analysis === 'unreviewed' ? 'canvasReviewPending' : 'canvasReviewed')"
               :aria-pressed="selected === data.key" :data-box-selected="picked.has(data.key) || undefined" @click="selectDetail(data.key)" />
-            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)) }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
+            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)),
+              'trade-eligible': cardTable?.matches.has(data.key), 'trade-hover': cardTable?.hovered === data.key }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
               :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation)">
               <small class="loop-node-number">{{ String(data.order + 1).padStart(2, '0') }}<template v-if="data.entry"> · {{ t('loopEntry') }}</template></small>
               <span>{{ data.label }}</span>

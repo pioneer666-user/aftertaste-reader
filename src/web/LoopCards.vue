@@ -23,13 +23,29 @@ type StepBox = { x: number; y: number; w: number; h: number };
 const steps = ref(new Map<string, StepBox>()), size = ref({ w: 0, h: 0 }), dialogSize = ref({ w: 0, h: 0 });
 const stepElement = (node: string) => props.graph.querySelector<HTMLElement>('[data-step="' + CSS.escape(node) + '"]');
 const token = (id: string) => layer.value?.querySelector<HTMLButtonElement>('[data-token="' + CSS.escape(id) + '"]');
-const matches = computed(() => props.deck.trades.filter(rule => drag.value?.moved && hand.value.has(drag.value.id) && rule.input?.card === drag.value.id));
+function inView(box: StepBox | undefined): box is StepBox {
+  return !!box && box.x + box.w > 0 && box.x < size.value.w && box.y + box.h > 0 && box.y < size.value.h;
+}
+const heldId = computed(() => drag.value?.moved && hand.value.has(drag.value.id) ? drag.value.id : undefined);
+const matches = computed(() => {
+  const targets = new Map<string, TradeRule>();
+  if (heldId.value) for (const rule of props.deck.trades) {
+    if (rule.input?.card === heldId.value && inView(steps.value.get(rule.node))) targets.set(rule.node, rule);
+  }
+  return targets;
+});
 const track = ref<HTMLElement>(), trackWidth = ref(1);
 const issued = ref(new Set<string>());
 function dropStep(x: number, y: number) {
   const step = document.elementFromPoint(x, y)?.closest<HTMLElement>('.loop-node');
   return step && props.graph.contains(step) ? step.dataset.step : undefined;
 }
+const hovered = ref<string>();
+watchEffect(() => {
+  const d = drag.value;
+  const node = d && matches.value.size ? dropStep(d.x, d.y) : undefined;
+  hovered.value = node && matches.value.has(node) ? node : undefined;
+}, { flush: 'post' });
 function landing(x: number, y: number, id: string) {
   const line = track.value?.getBoundingClientRect();
   if (!line || line.width <= 0 || x < line.left - 24 || x > line.right + 24 || y < line.top - 10 || y > line.top + 132) return;
@@ -174,12 +190,12 @@ function issue(node: string) {
     }
   }
 }
-defineExpose({ issue, issued });
+defineExpose({ issue, issued, matches, hovered });
 const loose = computed(() => {
   const counts = new Map<string, number>();
   return [...ground.value].flatMap(([id, node]) => {
     const s = steps.value.get(node);
-    if (!s || s.x + s.w < 0 || s.x > size.value.w || s.y + s.h < 0 || s.y > size.value.h) return [];
+    if (!inView(s)) return [];
     const i = counts.get(node) ?? 0;
     counts.set(node, i + 1);
     return [{ id, x: clamp(s.x + s.w / 2 - 74, 4, size.value.w - 152), y: clamp(s.y + s.h + 28 + i * 72, 4, size.value.h - 70) }];
@@ -247,15 +263,15 @@ function move(e: PointerEvent) {
 function release(e: PointerEvent) {
   const d = drag.value;
   if (!d || e.pointerId !== d.pointer) return;
-  const allowed = matches.value;
+  const x = e.clientX, y = e.clientY;
+  const canvasNode = d.moved ? dropStep(x, y) : undefined;
+  const trade = canvasNode && matches.value.get(canvasNode);
   drag.value = undefined;
   if (!d.moved) { activate(d.id); return; }
-  const x = e.clientX, y = e.clientY, at = landing(x, y, d.id);
+  const at = landing(x, y, d.id);
   if (at !== undefined) {
     hang(d.id, at, { x, y }, false); return;
   }
-  const canvasNode = dropStep(x, y);
-  const trade = allowed.find(rule => rule.node === canvasNode);
   if (trade) { pending.value = trade; nextTick(() => dialog.value?.focus({ preventScroll: true })); return; }
   playCardSound('return');
   if (canvasNode) animate(stepElement(canvasNode), [{translate:'0'}, {translate:'-6px'}, {translate:'6px'}, {translate:'-4px'}, {translate:'3px'}, {translate:'0'}], 380);
@@ -294,11 +310,14 @@ watchEffect(cleanup => {
     <button v-for="item in loose" :key="item.id" class="card-token ground" :data-token="item.id" :data-color="faces.get(item.id)!.color"
       :class="{ lifted: drag?.moved && drag.id === item.id }" :style="{left: item.x + 'px', top: item.y + 'px'}" :aria-label="t('cardsIssue') + ' · ' + faces.get(item.id)!.name"
       @pointerdown="start($event, item.id)" @click="!$event.detail && activate(item.id)"><LoopCardPaper :card="faces.get(item.id)!"/><span class="pickup-mark" aria-hidden="true">↑</span></button>
-    <template v-for="rule in matches" :key="rule.id">
-      <span v-if="steps.get(rule.node)" class="card-match" :data-match="rule.node" :aria-label="t('cardsMatch')"
-        :style="{left: (steps.get(rule.node)!.x + steps.get(rule.node)!.w / 2) + 'px', top: steps.get(rule.node)!.y + 'px'}">⇄</span>
-    </template>
-    <div v-if="drag?.moved" class="card-token card-ghost" :data-color="faces.get(drag.id)!.color" :style="{left: drag.x + 'px', top: drag.y + 'px', '--tilt': drag.tilt + 'deg'}"><LoopCardPaper :card="faces.get(drag.id)!"/></div>
+    <span v-for="[node] in matches" :key="node" class="card-match" :data-match="node" :class="{ 'trade-hover': hovered === node }"
+      :style="{left: clamp(steps.get(node)!.x + steps.get(node)!.w / 2, 46, size.w - 46) + 'px', top: Math.max(4, steps.get(node)!.y - 34) + 'px'}">
+      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>
+      </svg>{{ t('cardsMatch') }}
+    </span>
+    <div v-if="drag?.moved" class="card-token card-ghost" aria-hidden="true" :data-color="faces.get(drag.id)!.color"
+      :style="{ '--drag-x': drag.x + 'px', '--drag-y': drag.y + 'px', '--tilt': drag.tilt + 'deg' }"><LoopCardPaper :card="faces.get(drag.id)!"/></div>
     <section v-if="pending?.input || full" ref="dialog" class="card-dialog" :class="{ 'card-full': full }" :style="pending ? dialogAt : {}"
       role="dialog" tabindex="-1" :aria-label="full ? faces.get(full)!.name : t('cardsConfirm')">
       <LoopTrade v-if="pending?.input" :trade="pending" :faces="faces" :language="language"

@@ -8,7 +8,7 @@ import { buildCardsProject, cards } from '../fixtures/loop-cards.mjs';
 import { startTestReader, openReader } from '../fixtures/reader-session.mjs';
 import { chooseLoop } from './loop-controls.mjs';
 
-const base = path.join(repository, '.local/D062');
+const base = path.join(repository, '.local/D063');
 await mkdir(base, { recursive: true });
 const run = await mkdtemp(path.join(base, 'browser-'));
 const project = path.join(run, 'project');
@@ -19,6 +19,7 @@ const practice = JSON.parse(await readFile(practiceFile, 'utf8'));
 practice.cards.find(card => card.id === 'raw').preview = '原始分数来自表单文本';
 practice.cards.find(card => card.id === 'record').body = '```json\n{"q_score":95}\n```';
 practice.cards.find(card => card.id === 'removed').body = '    if ready:\n        print(1)\n    print(2)';
+practice.trades.push({ id: 'return-answer', node: 'receive', input: { card: 'raw', use: 'consume' }, outputs: [], destination: '答卷退回接收处。' });
 await writeFile(practiceFile, JSON.stringify(practice));
 async function snapshot() {
   const root = path.join(project, 'docs/aftertaste'), hashes = {};
@@ -55,11 +56,16 @@ try {
   const held = () => graph.locator('.hung').evaluateAll(els => els.map(el => el.dataset.token).sort());
   const box = async item => { const b = await item.boundingBox(); assert.ok(b); return b; };
   const center = async item => { const b = await box(item); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-  async function drag(id, end, expectedMatch, onRope = false) {
+  async function beginDrag(id) {
     await card(id).click({ trial: true });
     const start = await center(card(id));
     await page.mouse.move(start.x, start.y); await page.mouse.down();
     await page.mouse.move(start.x + 12, start.y + 8, { steps: 3 });
+  }
+  const hoveredNodes = () => graph.locator('.loop-node.trade-hover').evaluateAll(els => els.map(el => el.dataset.step));
+  const feedback = graph.locator('.trade-eligible, .trade-hover, .card-match, .card-ghost');
+  async function drag(id, end, expectedMatch, onRope = false) {
+    await beginDrag(id);
     if (expectedMatch) await graph.locator('[data-match="' + expectedMatch + '"]').waitFor();
     await page.mouse.move(end.x, end.y, { steps: 10 });
     if (onRope) {
@@ -67,7 +73,11 @@ try {
       assert.ok(Math.abs(marker.x - end.x) < 8);
     }
     const beforeRelease = onRope && await graph.locator('.cord').getAttribute('d');
+    const highlighted = await hoveredNodes();
     await page.mouse.up();
+    assert.equal(await feedback.count(), 0);
+    if (highlighted.length) assert.equal(await popup.locator('h2').innerText(), await step(highlighted[0]).locator('span').innerText());
+    else assert.equal(await popup.count(), 0);
     if (onRope && !await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) {
       await page.waitForFunction(before => [...document.querySelectorAll('.cord')].some(el =>
         el.getBoundingClientRect().width && el.getAttribute('d') !== before), beforeRelease);
@@ -160,6 +170,60 @@ try {
   await chooseLoop(page, 'practice'); await toggle.click(); assert.equal(await card('raw').count(), 0);
   await dispenser.click(); await card('raw').click();
   await page.waitForTimeout(420);
+  await beginDrag('raw');
+  await page.mouse.move(1100, 650);
+  const ghost = graph.locator('.card-ghost .token-paper');
+  assert.match(await graph.locator('.card-ghost').evaluate(el => getComputedStyle(el).boxShadow), /0px 0px 24px 5px/);
+  assert.equal(await ghost.evaluate(el => getComputedStyle(el).boxShadow),
+    'rgba(20, 44, 32, 0.24) 0px 20px 42px 0px, rgba(20, 44, 32, 0.12) 0px 6px 14px 0px');
+  const floatingCard = await center(ghost);
+  assert.ok(Math.abs(floatingCard.x - 1100) < 1 && Math.abs(floatingCard.y - 650) < 3);
+  const eligible = graph.locator('.loop-node.trade-eligible');
+  assert.deepEqual(await eligible.evaluateAll(els => els.map(el => el.dataset.step).sort()), ['normalize', 'receive']);
+  assert.deepEqual(await hoveredNodes(), []);
+  const badge = graph.locator('[data-match=normalize]');
+  assert.equal(await badge.innerText(), '可交易');
+  // Sample the live CSS animations, including both halves of the rotating icon's pause.
+  async function sampleAnimation(locator, name, property, phases) {
+    return locator.evaluate((el, {name, property, phases}) => {
+      const anim = el.getAnimations().find(a => a.animationName === name);
+      const duration = anim.effect.getTiming().duration;
+      return [duration, ...phases.map(phase => {
+        anim.currentTime = duration * phase;
+        return getComputedStyle(el)[property];
+      })];
+    }, {name, property, phases});
+  }
+  const [pulseMs, narrow, wide] = await sampleAnimation(step('normalize'), 'trade-pulse', 'boxShadow', [0, .5]);
+  assert.equal(pulseMs, 1500); assert.notEqual(narrow, wide);
+  const [spinMs, upright, half, pause] = await sampleAnimation(badge.locator('svg'), 'trade-spin', 'transform', [0, .45, .55]);
+  assert.equal(spinMs, 1900); assert.notEqual(upright, half); assert.equal(half, pause);
+  const geometry = await step('normalize').evaluate(el => el.closest('.vue-flow__node').getBoundingClientRect().toJSON());
+  for (const node of ['normalize', 'receive', 'normalize']) {
+    const { x, y } = await center(step(node));
+    await page.mouse.move(x, y, { steps: 4 });
+    assert.deepEqual(await hoveredNodes(), [node]);
+    assert.equal(await graph.locator('.card-match.trade-hover').getAttribute('data-match'), node);
+    assert.deepEqual(await step(node).evaluate(el => [getComputedStyle(el).animationName, getComputedStyle(el).scale]), ['none','1.035']);
+  }
+  assert.deepEqual(await step('normalize').evaluate(el => el.closest('.vue-flow__node').getBoundingClientRect().toJSON()), geometry);
+  assert.equal(await popup.count(), 0);
+  assert.deepEqual(await held(), ['guide', 'raw']);
+  await page.keyboard.press('Escape');
+  await page.mouse.up(); assert.equal(await feedback.count(), 0);
+  for (const cancel of ['pointercancel', 'close-tool']) {
+    await beginDrag('raw');
+    const {x, y} = await center(step('receive'));
+    await page.mouse.move(x, y);
+    assert.deepEqual(await hoveredNodes(), ['receive']);
+    if (cancel === 'pointercancel') await card('raw').dispatchEvent('pointercancel', { pointerId: 1 });
+    else await toggle.press('Space');
+    await page.mouse.up(); assert.equal(await feedback.count(), 0);
+    if (cancel === 'close-tool') await toggle.click();
+    assert.deepEqual(await held(), ['guide','raw']);
+    assert.equal(await popup.count(), 0);
+  }
+  await give('raw','receive'); assert.match(await dialogText(), /答卷退回接收处/); await close();
   await give('raw','normalize');
   assert.match(await popup.locator('[data-face=raw]').innerText(), /原始分数来自表单文本/);
   assert.equal((await popup.locator('[data-face=record]').innerText()).match(/q_score/g)?.length, 1);
@@ -170,7 +234,7 @@ try {
   await popup.locator('[data-face=removed] .face-copy').click();
   assert.equal(await page.evaluate(() => window.cardCopyResult), 'if ready:\n    print(1)\nprint(2)\n');
   await close();
-  await chooseLoop(page, 'answer'); assert.equal(await graph.locator('.ground[data-token=raw]').count(), 1);
+  await chooseLoop(page, 'answer'); await graph.locator('.ground[data-token=raw]').waitFor();
   await graph.locator('.cards-rope').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const rope = await box(graph.locator('.hang-track'));
   assert.ok(rope.width >= 730 && rope.width <= 733);
@@ -185,14 +249,23 @@ try {
   await drag('raw', await center(step('receive')), 'normalize');
   assert.equal(await card('raw').getAttribute('style'), slot);
   await toggle.click(); assert.equal(await dispenser.count(), 0); await toggle.click();
-  await page.waitForFunction(expected => [...document.querySelectorAll('.hung[data-token=raw]')].some(el =>
+  const waitForSlot = () => page.waitForFunction(expected => [...document.querySelectorAll('.hung[data-token=raw]')].some(el =>
     el.getBoundingClientRect().width && el.getAttribute('style') === expected), slot);
-  assert.equal(await card('raw').getAttribute('style'), slot);
+  await waitForSlot();
   await card('raw').hover(); assert.match(await card('raw').innerText(), /q_score: "95"/);
   await page.screenshot({ path: path.join(run, 'rope.png') });
   await card('raw').click(); await popup.locator('pre code span').first().waitFor();
   assert.match(await dialogText(), /trace-7/); await page.keyboard.press('Escape');
-  await give('raw','normalize');
+  await beginDrag('raw');
+  const hoveredPoint = await center(step('normalize'));
+  await page.mouse.move(hoveredPoint.x + 34, hoveredPoint.y + 3);
+  await graph.locator('[data-match=normalize].trade-hover').waitFor();
+  await badge.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  await page.screenshot({ path: path.join(run, 'hover.png') });
+  await page.mouse.move(1100, 650); assert.deepEqual(await hoveredNodes(), []);
+  await page.mouse.move(hoveredPoint.x, hoveredPoint.y);
+  await page.mouse.up();
+  assert.equal(await feedback.count(), 0);
   assert.equal(await popup.getByRole('heading', { name: '规范化字段' }).count(), 1);
   const face = id => popup.locator('[data-face="' + id + '"]');
   assert.deepEqual(JSON.parse(await face('raw').locator('code').innerText()), {q_score: '95', debug: 'trace-7'});
@@ -230,7 +303,7 @@ try {
   await face('record').locator('.face-copy').click();
   assert.equal(await face('record').locator('textarea').inputValue(), '{\n  "q_score": 95\n}\n');
   assert.deepEqual(await held(), ['guide','raw']);
-  await close(); assert.equal(await card('raw').getAttribute('style'), slot);
+  await close(); await waitForSlot();
   await give('raw','normalize'); await page.keyboard.press('Escape'); assert.deepEqual(await held(), ['guide','raw']);
   await give('raw','normalize');
   // A queued second activation on the original control must have no second effect.
@@ -272,6 +345,14 @@ try {
   assert.deepEqual(paperStyle, ['12px','12px','50%','0px',true,'none','underline']);
   const narrowRope = await box(graph.locator('.hang-track'));
   await drag('raw', {x: narrowRope.x + 4, y: narrowRope.y + 7}, undefined, true);
+  await beginDrag('raw'); await page.mouse.move(760,390);
+  const staticRing = await step('normalize').evaluate(el => getComputedStyle(el).boxShadow);
+  assert.equal(await badge.locator('svg').evaluate(el => el.getAnimations().length), 0);
+  const still = await center(step('normalize')); await page.mouse.move(still.x, still.y);
+  assert.deepEqual(await hoveredNodes(), ['normalize']);
+  assert.deepEqual(await step('normalize').evaluate(el => [getComputedStyle(el).animationName, getComputedStyle(el).scale]), ['none','none']);
+  assert.notEqual(await step('normalize').evaluate(el => getComputedStyle(el).boxShadow), staticRing);
+  await page.keyboard.press('Escape'); await page.mouse.up();
   await give('raw','normalize');
   assert.equal(await icon.evaluate(el => el.getAnimations().length), 0);
   const bounds = await box(popup);
