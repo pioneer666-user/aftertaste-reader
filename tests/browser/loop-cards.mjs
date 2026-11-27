@@ -82,6 +82,9 @@ try {
   assert.deepEqual(values, ['q_score: "95"', 'q_score: 95', 'debug: "trace-7"']);
   await popup.locator('[data-face=removed] .face-expand').click();
   assert.match(await popup.locator('[data-face=removed]').innerText(), /只有 removed 进入 audit/);
+  const teaching = popup.locator('[data-face=removed] code.language-javascript');
+  await teaching.locator('span[class]').first().waitFor();
+  assert.match(await teaching.textContent(), /console\.assert\(removed\.debug/);
   await popup.locator('[data-face=removed] pre').first().evaluate(el => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
   assert.match(await page.evaluate(() => getSelection().toString()), /debug/);
   await page.evaluate(() => getSelection().removeAllRanges());

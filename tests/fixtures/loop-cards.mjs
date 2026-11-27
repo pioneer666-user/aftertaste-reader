@@ -44,7 +44,8 @@ export const cards = {
     { id: 'guide', name: '及格线', color: 'yellow', category: '规则', body: '核验时使用的及格线是 **60 分**。', preview: '60 分' },
     { id: 'raw', name: '原始答卷', color: 'theme', category: '输入', preview: 'q_score: "95"', body: json({ q_score: '95', debug: 'trace-7' }) },
     { id: 'record', name: '成绩记录', color: 'green', category: '成绩', preview: 'q_score: 95', body: json({ q_score: 95 }) },
-    { id: 'removed', name: '剔除字段', color: 'red', category: '审计', preview: 'debug: "trace-7"', body: json({ debug: 'trace-7' }) + '\n\n调试标记与成绩分开返回。\n\n```javascript\n' + source['normalize.mjs'].join('\n') + '\n```\n\n在调用处，只有 removed 进入 audit 数组。' },
+    { id: 'removed', name: '剔除字段', color: 'red', category: '审计', preview: 'debug: "trace-7"', body: json({ debug: 'trace-7' }) +
+      '\n\n用断言验证两张结果卡：\n\n```javascript\nconsole.assert(record.q_score === 95);\nconsole.assert(!("debug" in record));\nconsole.assert(removed.debug === "trace-7");\n```\n\n在调用处，只有 removed 进入 audit 数组。' },
     { id: 'receipt', name: '核验回执', color: 'yellow', category: '核验', preview: 'accepted: true', body: json({ accepted: true }) },
   ],
   initial_cards: ['guide'],
@@ -102,12 +103,17 @@ export async function buildCardsProject(run) {
     assert.equal(command('read-loop-cards', ...args).cards, null);
     if (id === 'plain') continue;
     const firstDraft = structuredClone(cards);
+    firstDraft.cards.find(card => card.id === 'raw').preview = '原始分数来自表单文本';
     firstDraft.cards[0].body = '及格线为 60 分。';
     firstDraft.initial_cards = [];
     for (const revision of [firstDraft, cards]) {
       await writeFile(draft, JSON.stringify(revision, null, 2));
       command('write-loop-cards', ...args, '--input', draft);
-      assert.deepEqual(command('read-loop-cards', ...args).cards, revision);
+      const published = command('read-loop-cards', ...args).cards;
+      assert.deepEqual(published, revision);
+      for (const card of published.cards) {
+        for (const lines of Object.values(source)) assert.ok(!card.body.includes(lines.join('\n')), card.id);
+      }
     }
   }
   return { projectRoot, commit, draft };
