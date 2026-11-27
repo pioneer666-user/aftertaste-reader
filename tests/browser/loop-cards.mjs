@@ -131,8 +131,10 @@ try {
     flight.finish();
     await new Promise(resolve => flight.addEventListener('finish', resolve, { once: true }));
     const box = paper.getBoundingClientRect();
-    return { waiting, start, middle, unavailable, landed: !paper.inert, endY: box.y + box.height / 2 };
+    return { delay, duration, waiting, start, middle, unavailable, landed: !paper.inert, endY: box.y + box.height / 2 };
   });
+  assert.equal(launch.delay, 145);
+  assert.equal(launch.duration, 340);
   assert.equal(launch.waiting.visibility, 'hidden');
   assert.ok(launch.unavailable && launch.landed);
   assert.ok(launch.start.width < launch.middle.width * .7);

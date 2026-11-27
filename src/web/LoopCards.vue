@@ -151,7 +151,7 @@ function spit(el: HTMLButtonElement | undefined | null, source: DOMRect, order: 
       visibility: i === 0 ? 'hidden' : 'visible' };
   });
   el.inert = true;
-  const flight = el.animate(frames, { duration: 440 + 60 * order, delay: 145, fill: 'backwards' });
+  const flight = el.animate(frames, { duration: 340 + 60 * order, delay: 145, fill: 'backwards' });
   flight.onfinish = flight.oncancel = () => { el.inert = false; };
 }
 function issue(node: string) {
