@@ -71,5 +71,6 @@
 | D059 | [验证 alpha.2 安装包，用实机截图介绍回味](2026/11/D059-alpha2-release-candidate/task.md) · [alpha.2 发布后的主脑交接](2026/11/D059-alpha2-release-candidate/mainbrain-handoff.md) |
 | D060 | [在闭环图里用卡片交换看懂一次数据变化](2026/11/D060-loop-cards/task.md) |
 | D061 | [在交易确认窗里对照卡片数据](2026/11/D061-loop-trade-window/task.md) |
+| D062 | [自由挂卡、绳面回弹与节点侧边出卡](2026/11/D062-loop-card-rope/task.md) |
 
 早期产品设计 AR1 的外层原话入口见根 README；本次归档仅处理本仓 D001—D006，外层资料仍按其原入口读取。
