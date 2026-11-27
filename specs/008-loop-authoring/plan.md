@@ -22,7 +22,7 @@ Skill 引导选定有固定源码和有效讲解依据的路线。CLI 校验并�
 
 **Primary Dependencies** 现有固定取源、文档块和依赖图模块，新增依赖为零
 
-**Storage** 目标项目 `docs/aftertaste/loops/<loop-id>/current/loop.json`
+**Storage** alpha.2 读取目标项目 `docs/aftertaste/loops/<loop-id>/current/loop.json`。alpha.3 已确认的[卡片制作与交易模型](data-model.md#card-authoring)约定同目录可选的 `cards.json`。卡片工具和阅读交互待实现。
 
 **Testing** Node test runner、隔离的真实 Git 项目、真实 CLI、产品 Skill 订单试讲
 

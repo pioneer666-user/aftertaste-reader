@@ -1,0 +1,3801 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>回味 · 一份表单答卷怎样穿过接口与事务</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ============================================================
+       Design Tokens & Base Theme (Faithful to 「回味」 Canvas)
+       ============================================================ */
+    :root {
+      --bg-canvas: #f6f8f7;
+      --dot-color: #d5ded9;
+      --surface: #ffffff;
+      --border-soft: #e3eae6;
+      --border-node: #cfd9d3;
+      --text-primary: #1b2a22;
+      --text-secondary: #5a6d62;
+      --text-muted: #8a9b91;
+
+      /* Forest Sage Theme Accent */
+      --accent-theme: #245c43;
+      --accent-theme-bg: #e7f3ed;
+      --accent-theme-border: #82b59d;
+      --accent-theme-soft: #f2f8f5;
+
+      /* Card Classification Colors */
+      --cat-theme-main: #245c43;
+      --cat-theme-bg: #e8f3ee;
+      --cat-theme-border: #8dbba5;
+      --cat-theme-ink: #1a4733;
+
+      --cat-green-main: #1d8354;
+      --cat-green-bg: #e6f7ef;
+      --cat-green-border: #7bd0a6;
+      --cat-green-ink: #135e3b;
+
+      --cat-red-main: #c43b3b;
+      --cat-red-bg: #fdecec;
+      --cat-red-border: #eba0a0;
+      --cat-red-ink: #8f2424;
+
+      --cat-yellow-main: #b77911;
+      --cat-yellow-bg: #fef6e4;
+      --cat-yellow-border: #e8c474;
+      --cat-yellow-ink: #7d5008;
+
+      /* Lavender Third-Party Nodes */
+      --lavender-bg: #f2eef8;
+      --lavender-border: #c9bedb;
+      --lavender-ink: #4e3f6b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    code, pre, .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* ============================================================
+       Canvas Dot Grid & Viewport Layer
+       ============================================================ */
+    #canvas-viewport {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 48px);
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(var(--dot-color) 1.25px, transparent 1.25px);
+      background-size: 22px 22px;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #canvas-viewport.is-panning {
+      cursor: grabbing;
+    }
+
+    #canvas-viewport.tool-select {
+      cursor: default;
+    }
+
+    #world-stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* ============================================================
+       Graph Nodes & Tactile Animations
+       ============================================================ */
+    .flow-node {
+      position: absolute;
+      width: 228px;
+      background: #ffffff;
+      border: 1.5px solid var(--border-node);
+      border-radius: 13px;
+      padding: 11px 14px 12px;
+      box-shadow: 0 2px 8px rgba(24, 52, 38, 0.045), 0 1px 2px rgba(24, 52, 38, 0.03);
+      transition:
+        border-color 0.22s ease,
+        box-shadow 0.24s ease,
+        background-color 0.22s ease;
+      cursor: pointer;
+      z-index: 10;
+    }
+
+    .flow-node:hover {
+      border-color: #9cb9aa;
+      box-shadow: 0 6px 18px rgba(24, 52, 38, 0.085);
+    }
+
+    .flow-node.is-selected {
+      border-color: var(--accent-theme);
+      background: #eff7f3;
+      box-shadow: 0 0 0 3px rgba(36, 92, 67, 0.13), 0 8px 22px rgba(36, 92, 67, 0.12);
+    }
+
+    .flow-node.is-elevated {
+      background: #edf6f1;
+      border-color: #4b7d64;
+    }
+
+    .flow-node.is-elevated.is-selected {
+      background: #e1f1e9;
+      border-color: var(--accent-theme);
+    }
+
+    .flow-node.is-lavender {
+      width: 196px;
+      background: var(--lavender-bg);
+      border: 1.5px solid var(--lavender-border);
+      padding: 10px 14px;
+      box-shadow: 0 2px 6px rgba(78, 63, 107, 0.05);
+      cursor: default;
+    }
+
+    .flow-node.is-lavender:hover {
+      border-color: #b7a8d0;
+      box-shadow: 0 4px 12px rgba(78, 63, 107, 0.08);
+    }
+
+    /* Node Squish & Rebound (捡卡 / 交易完成时被挤一下再弹回) */
+    @keyframes nodeSquishSpit {
+      0%   { transform: scale(1, 1); }
+      24%  { transform: scale(1.08, 0.85) translateY(3px); }
+      52%  { transform: scale(0.95, 1.07) translateY(-3px); }
+      76%  { transform: scale(1.02, 0.98) translateY(0px); }
+      100% { transform: scale(1, 1); }
+    }
+
+    .flow-node.anim-squish {
+      animation: nodeSquishSpit 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Invalid drop shake */
+    @keyframes nodeRejectShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      45% { transform: translateX(6px); }
+      70% { transform: translateX(-4px); }
+      88% { transform: translateX(3px); }
+    }
+
+    .flow-node.anim-shake {
+      animation: nodeRejectShake 0.38s ease;
+      border-color: #df8282 !important;
+      box-shadow: 0 0 0 4px rgba(196, 59, 59, 0.14) !important;
+    }
+
+    /* Trade Eligible State when dragging a compatible card */
+    @keyframes eligiblePulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0px rgba(36, 92, 67, 0.28), 0 8px 20px rgba(36, 92, 67, 0.12);
+      }
+      50% {
+        box-shadow: 0 0 0 7px rgba(36, 92, 67, 0.06), 0 10px 24px rgba(36, 92, 67, 0.18);
+      }
+    }
+
+    .flow-node.trade-eligible {
+      border-color: #2f7a58 !important;
+      background: #f3fbf7;
+      animation: eligiblePulse 1.5s ease-in-out infinite;
+      z-index: 25;
+    }
+
+    .flow-node.trade-hover {
+      border-color: #1c5c3f !important;
+      background: #e1f4ea !important;
+      transform: scale(1.035);
+      box-shadow: 0 0 0 5px rgba(36, 92, 67, 0.22), 0 14px 30px rgba(36, 92, 67, 0.2) !important;
+      animation: none;
+      z-index: 30;
+    }
+
+    /* Looping animated trade icon floating above eligible nodes */
+    .trade-beacon {
+      position: absolute;
+      top: -34px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.8);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px 4px 8px;
+      border-radius: 999px;
+      background: #245c43;
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 6px 16px rgba(24, 66, 47, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+      z-index: 35;
+    }
+
+    .flow-node.trade-eligible .trade-beacon {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    .flow-node.trade-hover .trade-beacon {
+      opacity: 1;
+      transform: translateX(-50%) scale(1.12) translateY(-3px);
+      background: #174933;
+    }
+
+    .trade-beacon.kind-keep {
+      background: #b77911;
+      box-shadow: 0 6px 16px rgba(183, 121, 17, 0.28);
+    }
+    .flow-node.trade-hover .trade-beacon.kind-keep {
+      background: #966109;
+    }
+
+    .trade-beacon.kind-sink {
+      background: #2b5c6e;
+      box-shadow: 0 6px 16px rgba(43, 92, 110, 0.26);
+    }
+
+    @keyframes beaconSpin {
+      0%   { transform: rotate(0deg) scale(1); }
+      45%  { transform: rotate(180deg) scale(1.12); }
+      55%  { transform: rotate(180deg) scale(1.12); }
+      100% { transform: rotate(360deg) scale(1); }
+    }
+
+    @keyframes beaconBob {
+      0%, 100% { transform: translateY(0px); }
+      50%      { transform: translateY(2.5px); }
+    }
+
+    @keyframes beaconPulseEye {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50%      { transform: scale(1.18); opacity: 0.85; }
+    }
+
+    .beacon-icon-spin {
+      display: inline-flex;
+      animation: beaconSpin 1.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    }
+    .beacon-icon-bob {
+      display: inline-flex;
+      animation: beaconBob 1.1s ease-in-out infinite;
+    }
+    .beacon-icon-eye {
+      display: inline-flex;
+      animation: beaconPulseEye 1.3s ease-in-out infinite;
+    }
+
+    /* Emit Button on Node 01 (Only visible in Card Mode) */
+    .node-emit-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid #82b59d;
+      background: #e9f5ef;
+      color: #1d513a;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.16s ease, box-shadow 0.16s ease, opacity 0.25s ease;
+      box-shadow: 0 1px 3px rgba(36, 92, 67, 0.12);
+    }
+
+    .node-emit-btn:hover {
+      background: #245c43;
+      color: #ffffff;
+      border-color: #245c43;
+      transform: translateY(-1px) scale(1.04);
+      box-shadow: 0 4px 10px rgba(36, 92, 67, 0.24);
+    }
+
+    .node-emit-btn:active {
+      transform: scale(0.92);
+    }
+
+    @keyframes emitReadyHalo {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(36, 92, 67, 0.34); }
+      55%      { box-shadow: 0 0 0 6px rgba(36, 92, 67, 0); }
+    }
+
+    .node-emit-btn.is-inviting {
+      animation: emitReadyHalo 2s ease-out infinite;
+    }
+
+    /* Card-mode visibility transitions */
+    body:not(.card-mode-on) .card-mode-only {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: scale(0.85);
+    }
+
+    .card-mode-only {
+      transition: opacity 0.28s ease, transform 0.3s cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+
+    /* ============================================================
+       Hanging Rope Stage (Top-Center Live Physics Cord)
+       ============================================================ */
+    #rope-wrapper {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%) translateY(0);
+      width: clamp(440px, 56vw, 760px);
+      height: 150px;
+      pointer-events: none;
+      z-index: 40;
+      transition: transform 0.48s cubic-bezier(0.34, 1.28, 0.64, 1), opacity 0.32s ease;
+    }
+
+    body:not(.card-mode-on) #rope-wrapper {
+      transform: translateX(-50%) translateY(-165px);
+      opacity: 0;
+    }
+
+    #rope-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    /* Hung Compact Cards on Rope */
+    .hung-card {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 122px;
+      height: 58px;
+      margin-left: -61px;
+      margin-top: 2px;
+      transform-origin: 50% 0px;
+      pointer-events: auto;
+      cursor: grab;
+      touch-action: none;
+      z-index: 45;
+      will-change: transform;
+      transition: filter 0.18s ease;
+    }
+
+    .hung-card:hover {
+      z-index: 60;
+      filter: drop-shadow(0 8px 16px rgba(24, 52, 38, 0.15));
+    }
+
+    .hung-card.is-dragging-source {
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    .hung-card-body {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 10px;
+      padding: 8px 9px 7px;
+      border: 1.5px solid var(--card-border);
+      background: #ffffff;
+      box-shadow: 0 3px 10px rgba(24, 48, 36, 0.09), 0 1px 2px rgba(24, 48, 36, 0.05);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease;
+    }
+
+    .hung-card:hover .hung-card-body {
+      transform: translateY(-3px) scale(1.045);
+    }
+
+    /* Clothespin Clip at top center of hung card */
+    .clothespin {
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 12px;
+      height: 15px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #dcb98a 0%, #c19660 65%, #a87d4a 100%);
+      border: 1px solid #8f683b;
+      box-shadow: 0 2px 4px rgba(48, 32, 14, 0.24);
+      z-index: 4;
+      pointer-events: none;
+    }
+    .clothespin::after {
+      content: '';
+      position: absolute;
+      top: 5px;
+      left: 1px;
+      right: 1px;
+      height: 2px;
+      background: rgba(74, 50, 22, 0.45);
+      border-radius: 1px;
+    }
+
+    .card-accent-stripe {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: var(--card-main);
+    }
+
+    /* Color theme classes for cards */
+    .card-cat-theme {
+      --card-main: var(--cat-theme-main);
+      --card-bg: var(--cat-theme-bg);
+      --card-border: var(--cat-theme-border);
+      --card-ink: var(--cat-theme-ink);
+    }
+    .card-cat-green {
+      --card-main: var(--cat-green-main);
+      --card-bg: var(--cat-green-bg);
+      --card-border: var(--cat-green-border);
+      --card-ink: var(--cat-green-ink);
+    }
+    .card-cat-red {
+      --card-main: var(--cat-red-main);
+      --card-bg: var(--cat-red-bg);
+      --card-border: var(--cat-red-border);
+      --card-ink: var(--cat-red-ink);
+    }
+    .card-cat-yellow {
+      --card-main: var(--cat-yellow-main);
+      --card-bg: var(--cat-yellow-bg);
+      --card-border: var(--cat-yellow-border);
+      --card-ink: var(--cat-yellow-ink);
+    }
+
+    /* ============================================================
+       Ground Cards (Spit out onto Canvas waiting to be picked up)
+       ============================================================ */
+    .ground-card {
+      position: absolute;
+      width: 148px;
+      border-radius: 12px;
+      border: 1.5px solid var(--card-border);
+      background: #ffffff;
+      padding: 10px 11px 9px;
+      box-shadow: 0 8px 20px rgba(24, 52, 38, 0.13), 0 2px 5px rgba(24, 52, 38, 0.06);
+      cursor: grab;
+      touch-action: none;
+      z-index: 28;
+      overflow: visible;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, opacity 0.25s ease;
+    }
+
+    .ground-card:hover {
+      box-shadow: 0 12px 26px rgba(24, 52, 38, 0.18), 0 3px 8px rgba(24, 52, 38, 0.08);
+      z-index: 38;
+    }
+
+    .ground-card.is-dragging-source {
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    @keyframes groundBreathe {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(36, 92, 67, 0.22), 0 8px 20px rgba(24, 52, 38, 0.12); }
+      50%      { box-shadow: 0 0 0 6px rgba(36, 92, 67, 0.03), 0 10px 24px rgba(24, 52, 38, 0.16); }
+    }
+
+    .ground-card.is-fresh {
+      animation: groundBreathe 2.4s ease-in-out infinite;
+    }
+
+    .ground-card-inner {
+      position: relative;
+      overflow: hidden;
+      border-radius: 10px;
+    }
+
+    .quick-hang-btn {
+      position: absolute;
+      top: -10px;
+      right: -8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1.5px solid var(--card-border);
+      color: var(--card-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 8px rgba(24, 52, 38, 0.14);
+      cursor: pointer;
+      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.16s ease, color 0.16s ease;
+      z-index: 5;
+    }
+
+    .quick-hang-btn:hover {
+      background: var(--card-main);
+      color: #ffffff;
+      transform: scale(1.15) translateY(-1px);
+    }
+
+    /* ============================================================
+       Floating Drag Ghost & Flying Transition Cards
+       ============================================================ */
+    #drag-ghost {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 142px;
+      border-radius: 12px;
+      border: 1.5px solid var(--card-border);
+      background: #ffffff;
+      padding: 10px 11px 9px;
+      box-shadow: 0 20px 42px rgba(20, 44, 32, 0.24), 0 6px 14px rgba(20, 44, 32, 0.12);
+      pointer-events: none;
+      z-index: 999;
+      display: none;
+      overflow: hidden;
+      will-change: transform;
+    }
+
+    .flying-card {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 136px;
+      border-radius: 11px;
+      border: 1.5px solid var(--card-border);
+      background: #ffffff;
+      padding: 9px 10px 8px;
+      box-shadow: 0 14px 30px rgba(20, 44, 32, 0.2);
+      pointer-events: none;
+      z-index: 980;
+      overflow: hidden;
+      will-change: transform, opacity;
+    }
+
+    /* Hover Preview Popover for Hung Cards */
+    #rope-hover-preview {
+      position: fixed;
+      width: 248px;
+      background: rgba(255, 255, 255, 0.98);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid var(--card-border, #cfd9d3);
+      border-radius: 13px;
+      padding: 12px 13px;
+      box-shadow: 0 14px 34px rgba(20, 44, 32, 0.15), 0 2px 6px rgba(20, 44, 32, 0.06);
+      pointer-events: none;
+      z-index: 90;
+      opacity: 0;
+      transform: translateX(-50%) translateY(6px) scale(0.96);
+      transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #rope-hover-preview.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    /* ============================================================
+       Trade Confirmation Popover (Anchored beside Node)
+       ============================================================ */
+    #trade-popover {
+      position: fixed;
+      width: 376px;
+      max-width: calc(100vw - 24px);
+      background: #ffffff;
+      border: 1.5px solid #c5d6cd;
+      border-radius: 16px;
+      box-shadow: 0 22px 52px rgba(18, 44, 31, 0.19), 0 4px 12px rgba(18, 44, 31, 0.07);
+      z-index: 120;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.92) translateY(6px);
+      transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.34, 1.38, 0.64, 1);
+      overflow: hidden;
+    }
+
+    #trade-popover.is-open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1) translateY(0);
+    }
+
+    @keyframes tradeArrowFlow {
+      0%, 100% { transform: translateX(-2px); opacity: 0.65; }
+      50%      { transform: translateX(3px); opacity: 1; }
+    }
+
+    .trade-arrow-anim {
+      animation: tradeArrowFlow 1.2s ease-in-out infinite;
+    }
+
+    /* ============================================================
+       Card Reader Modal (Read-only Selectable Markdown + Highlight)
+       ============================================================ */
+    #reader-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(18, 34, 26, 0.34);
+      backdrop-filter: blur(3px);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    #reader-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #reader-modal {
+      width: 600px;
+      max-width: 100%;
+      max-height: min(82vh, 720px);
+      background: #ffffff;
+      border-radius: 18px;
+      border: 1.5px solid var(--card-border, #cfd9d3);
+      box-shadow: 0 28px 68px rgba(14, 34, 24, 0.24);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translateY(14px) scale(0.96);
+      transition: transform 0.26s cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+
+    #reader-backdrop.is-open #reader-modal {
+      transform: translateY(0) scale(1);
+    }
+
+    /* Selectable Markdown Content */
+    .md-body {
+      user-select: text;
+      -webkit-user-select: text;
+      color: #24342c;
+      font-size: 14px;
+      line-height: 1.72;
+    }
+
+    .md-body h2 {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #16261e;
+      margin: 16px 0 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .md-body h2:first-child {
+      margin-top: 0;
+    }
+
+    .md-body h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1f392c;
+      margin: 14px 0 6px;
+    }
+
+    .md-body p {
+      margin: 0 0 10px;
+    }
+
+    .md-body ul {
+      margin: 0 0 12px;
+      padding-left: 18px;
+      list-style-type: disc;
+    }
+
+    .md-body li {
+      margin-bottom: 4px;
+    }
+
+    .md-body blockquote {
+      margin: 10px 0 12px;
+      padding: 8px 12px;
+      border-left: 3px solid var(--card-main, #245c43);
+      background: var(--card-bg, #f2f7f4);
+      border-radius: 0 8px 8px 0;
+      color: #2c4337;
+      font-size: 13px;
+    }
+
+    .md-body code.inline-code {
+      font-size: 12.5px;
+      padding: 1.5px 6px;
+      border-radius: 5px;
+      background: #eef3f0;
+      color: #1d4d37;
+      border: 1px solid #dce6e0;
+    }
+
+    .md-code-wrap {
+      margin: 10px 0 14px;
+      border-radius: 11px;
+      border: 1px solid #dbe4df;
+      background: #18231e;
+      color: #e4efe9;
+      overflow: hidden;
+    }
+
+    .md-code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: #202e28;
+      border-bottom: 1px solid #2d3f37;
+      font-size: 11px;
+      color: #9bb5a8;
+      user-select: none;
+    }
+
+    .md-code-pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.62;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Syntax Highlighting Token Palette (Calm Botanical Dark) */
+    .tok-kw   { color: #8ad6b1; font-weight: 500; }
+    .tok-str  { color: #f2cf8d; }
+    .tok-num  { color: #f0a186; }
+    .tok-key  { color: #9ec8f0; }
+    .tok-bool { color: #e2a4d8; }
+    .tok-com  { color: #718a7d; font-style: italic; }
+    .tok-fn   { color: #b5e08c; }
+    .tok-op   { color: #9eb3a8; }
+
+    /* ============================================================
+       Node Detail Explanation Drawer (Works cleanly with Cards OFF!)
+       ============================================================ */
+    #node-drawer {
+      position: fixed;
+      right: 16px;
+      bottom: 66px;
+      width: 348px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 150px);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid #d5e0da;
+      border-radius: 16px;
+      box-shadow: 0 14px 36px rgba(20, 44, 32, 0.12);
+      z-index: 70;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px) scale(0.97);
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #node-drawer.is-open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    /* ============================================================
+       Subtle Feedback Toast Pill
+       ============================================================ */
+    #toast-pill {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: #1d3529;
+      color: #f4faf7;
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: 0 10px 26px rgba(16, 36, 26, 0.22);
+      z-index: 300;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.34, 1.38, 0.64, 1);
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #toast-pill.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Particle Burst */
+    .spark-dot {
+      position: fixed;
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 950;
+    }
+
+    /* Left Toolbar Custom Tooltip */
+    .tool-btn {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #4d6257;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+    }
+
+    .tool-btn:hover {
+      background: #eef4f1;
+      color: #1f4e39;
+    }
+
+    .tool-btn:active {
+      transform: scale(0.92);
+    }
+
+    .tool-btn.is-active {
+      background: #e3f1ea;
+      color: #1d573d;
+    }
+
+    .tool-tip {
+      position: absolute;
+      left: 48px;
+      top: 50%;
+      transform: translateY(-50%) translateX(-4px);
+      background: #1c2f25;
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 9px;
+      border-radius: 7px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+      z-index: 80;
+    }
+
+    .tool-btn:hover .tool-tip {
+      opacity: 1;
+      transform: translateY(-50%) translateX(0);
+    }
+
+    /* Rope drop zone empty cue */
+    .rope-empty-hint {
+      position: absolute;
+      left: 50%;
+      top: 54px;
+      transform: translateX(-50%);
+      font-size: 11.5px;
+      color: #7c9286;
+      background: rgba(246, 248, 247, 0.86);
+      padding: 2px 10px;
+      border-radius: 999px;
+      border: 1px dashed #c4d3cb;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.2s ease, color 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .rope-empty-hint.is-magnetic {
+      border-color: #245c43;
+      color: #1f533b;
+      background: #e7f4ed;
+      transform: translateX(-50%) scale(1.05);
+    }
+
+    /* Scrollbar styling inside reader & drawer */
+    .soft-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .soft-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .soft-scroll::-webkit-scrollbar-thumb {
+      background: #ced9d3;
+      border-radius: 999px;
+    }
+    .soft-scroll::-webkit-scrollbar-thumb:hover {
+      background: #a8bbb1;
+    }
+  </style>
+</head>
+<body class="card-mode-on">
+
+  <!-- ============================================================
+       1. TOP NAVIGATION BAR (48px, faithful to 「回味」)
+       ============================================================ -->
+  <header class="h-12 bg-white border-b border-[#e5ebe8] px-3 sm:px-4 flex items-center justify-between gap-2 relative z-50">
+    <!-- Left nav group -->
+    <div class="flex items-center gap-1 sm:gap-2 min-w-0">
+      <button class="w-7 h-7 rounded-lg flex items-center justify-center text-[#8fa197] hover:bg-[#f2f6f4] hover:text-[#2a3f34] transition" title="返回" onclick="showToast('当前位于示例流程：闭环阅读')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+      </button>
+      <button class="w-7 h-7 rounded-lg flex items-center justify-center text-[#c0cdc6] cursor-default" title="前进">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </button>
+      <button class="w-7 h-7 rounded-lg flex items-center justify-center text-[#5c7065] hover:bg-[#f2f6f4] transition" title="切换侧栏" onclick="toggleNodeDrawer()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+
+      <nav class="flex items-center gap-0.5 sm:gap-1 ml-1 overflow-x-auto no-scrollbar">
+        <button class="hidden md:inline-flex px-2.5 py-1 rounded-lg text-[13px] font-medium text-[#3b4d43] hover:bg-[#f3f6f4] transition whitespace-nowrap" onclick="showToast('当前原型聚焦「闭环阅读」交互体验')">文件讲解</button>
+        <button class="hidden md:inline-flex px-2.5 py-1 rounded-lg text-[13px] font-medium text-[#3b4d43] hover:bg-[#f3f6f4] transition whitespace-nowrap" onclick="showToast('当前原型聚焦「闭环阅读」交互体验')">文件依赖图</button>
+        <button class="px-2.5 py-1 rounded-lg text-[13px] font-semibold bg-[#e3f1ea] text-[#235c43] whitespace-nowrap">闭环阅读</button>
+        <button class="hidden sm:inline-flex px-2.5 py-1 rounded-lg text-[13px] font-medium text-[#3b4d43] hover:bg-[#f3f6f4] transition whitespace-nowrap" onclick="showToast('可通过左侧按钮随时开关卡片绳索')">书签</button>
+        <button class="hidden lg:inline-flex px-2.5 py-1 rounded-lg text-[13px] font-medium text-[#3b4d43] hover:bg-[#f3f6f4] transition whitespace-nowrap" onclick="showToast('点击任意卡片可阅读高亮 Markdown')">标注</button>
+        <button class="hidden lg:inline-flex px-2.5 py-1 rounded-lg text-[13px] font-medium text-[#3b4d43] hover:bg-[#f3f6f4] transition whitespace-nowrap" onclick="showToast('卡片内容支持一键复制 Markdown')">笔记</button>
+      </nav>
+    </div>
+
+    <!-- Right utility group -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button onclick="copyShareLink()" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#d9e2dd] text-[12px] font-medium text-[#2c3f35] hover:bg-[#f5f8f6] transition">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        阅读链接
+      </button>
+      <button onclick="toggleNodeDrawer()" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#d9e2dd] text-[12px] font-medium text-[#2c3f35] hover:bg-[#f5f8f6] transition">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+        笔记列表
+      </button>
+      <span class="hidden xl:inline text-[12px] text-[#6d8075] ml-1">界面语言</span>
+      <button onclick="showToast('当前界面语言：简体中文')" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#d9e2dd] text-[12px] font-medium text-[#2c3f35] hover:bg-[#f5f8f6] transition">
+        简体中文
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <button onclick="showToast('当前主题：回味 · 浅翠纸面')" class="px-2.5 py-1 rounded-lg border border-[#d9e2dd] text-[12px] font-medium text-[#2c3f35] hover:bg-[#f5f8f6] transition">
+        主题
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       2. INTERACTIVE CANVAS VIEWPORT
+       ============================================================ -->
+  <main id="canvas-viewport">
+
+    <!-- Top-Left Flow Title Badge -->
+    <div class="absolute top-3 left-3 sm:left-4 z-30 pointer-events-none flex flex-col gap-1.5">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#e9f4ee] border border-[#4a7c63] text-[#1f4e39] text-[13px] font-semibold shadow-sm pointer-events-auto">
+        <span>一份表单答卷怎样穿过接口与事务</span>
+      </div>
+    </div>
+
+    <!-- Top-Right Hint Pill & Discreet 4-Step Milestone Strip -->
+    <div class="absolute top-3 right-3 sm:right-4 z-30 flex flex-col items-end gap-1.5 pointer-events-none">
+      <div class="px-3 py-1 rounded-lg bg-white/90 border border-[#e0e8e3] text-[12px] text-[#6c7f74] shadow-xs backdrop-blur-xs">
+        点击节点查看详情，点击空白关闭
+      </div>
+      <!-- Discreet milestone strip (only shown when Card Mode is ON) -->
+      <div id="milestone-strip" class="card-mode-only flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/90 border border-[#dfe8e3] text-[11px] text-[#7c9085] shadow-xs backdrop-blur-xs pointer-events-auto">
+        <span data-ms="pick" class="ms-item inline-flex items-center gap-1 transition-colors"><span class="ms-dot w-1.5 h-1.5 rounded-full bg-[#c9d6cf]"></span>捡卡</span>
+        <span class="text-[#d2ddd7]">·</span>
+        <span data-ms="hang" class="ms-item inline-flex items-center gap-1 transition-colors"><span class="ms-dot w-1.5 h-1.5 rounded-full bg-[#c9d6cf]"></span>挂绳</span>
+        <span class="text-[#d2ddd7]">·</span>
+        <span data-ms="trade" class="ms-item inline-flex items-center gap-1 transition-colors"><span class="ms-dot w-1.5 h-1.5 rounded-full bg-[#c9d6cf]"></span>交易</span>
+        <span class="text-[#d2ddd7]">·</span>
+        <span data-ms="read" class="ms-item inline-flex items-center gap-1 transition-colors"><span class="ms-dot w-1.5 h-1.5 rounded-full bg-[#c9d6cf]"></span>读卡</span>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         LIVE PHYSICS HANGING ROPE (Top-Center of Canvas)
+         ============================================================ -->
+    <div id="rope-wrapper" aria-label="挂卡绳">
+      <svg id="rope-svg">
+        <defs>
+          <filter id="ropeShadow" x="-10%" y="-20%" width="120%" height="180%">
+            <feDropShadow dx="0" dy="3" stdDeviation="2.2" flood-color="#1d3b2d" flood-opacity="0.16" />
+          </filter>
+        </defs>
+        <!-- Subtle rope shadow path -->
+        <path id="rope-path-shadow" fill="none" stroke="rgba(26,56,42,0.09)" stroke-width="4" stroke-linecap="round" />
+        <!-- Main woven twine cord -->
+        <path id="rope-path-main" fill="none" stroke="#857564" stroke-width="2.6" stroke-linecap="round" filter="url(#ropeShadow)" />
+        <!-- Highlight twine thread -->
+        <path id="rope-path-highlight" fill="none" stroke="#bda993" stroke-width="1" stroke-dasharray="5 5" stroke-linecap="round" opacity="0.7" />
+
+        <!-- Magnetic Drop Indicator on Rope -->
+        <g id="rope-drop-indicator" opacity="0">
+          <circle id="rope-drop-halo" r="14" fill="rgba(36, 92, 67, 0.16)" />
+          <circle id="rope-drop-dot" r="5.5" fill="#245c43" stroke="#ffffff" stroke-width="2" />
+        </g>
+
+        <!-- Left & Right Anchor Pins -->
+        <g id="rope-pin-left">
+          <circle cx="14" cy="14" r="6.5" fill="#ffffff" stroke="#8c7b69" stroke-width="2" />
+          <circle cx="14" cy="14" r="2.4" fill="#5b4d3e" />
+        </g>
+        <g id="rope-pin-right">
+          <circle cx="586" cy="14" r="6.5" fill="#ffffff" stroke="#8c7b69" stroke-width="2" />
+          <circle cx="586" cy="14" r="2.4" fill="#5b4d3e" />
+        </g>
+      </svg>
+
+      <!-- Subtle empty-rope cue -->
+      <div id="rope-empty-hint" class="rope-empty-hint">点节点「出卡」捡道具，拖到这里挂上绳</div>
+
+      <!-- Hung cards mount container -->
+      <div id="rope-cards-layer" class="absolute inset-0 pointer-events-none"></div>
+    </div>
+
+    <!-- ============================================================
+         LEFT FLOATING VERTICAL TOOLBAR
+         ============================================================ -->
+    <aside class="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-40 bg-white border border-[#e0e8e3] rounded-[24px] p-1.5 flex flex-col items-center gap-1.5 shadow-[0_8px_24px_rgba(20,46,34,0.08)]">
+      <!-- 1. Card Mode Toggle -->
+      <button id="btn-card-toggle" class="tool-btn is-active" onclick="toggleCardMode()" aria-label="开关卡片">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <!-- Sagging rope line -->
+          <path d="M3 6.5 Q12 10.5 21 6.5" />
+          <!-- Mini hanging card clipped onto the cord -->
+          <rect x="8.5" y="9" width="7" height="9.5" rx="1.8" fill="currentColor" fill-opacity="0.14" />
+          <path d="M12 7.8v2" />
+          <path d="M10.5 13h3" />
+          <path d="M10.5 15.5h2" />
+        </svg>
+        <span id="rope-count-badge" class="hidden absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#245c43] text-white text-[10px] font-bold flex items-center justify-center shadow-sm">0</span>
+        <span class="tool-tip" id="tip-card-toggle">关闭卡片（回归清爽画布）</span>
+      </button>
+
+      <div class="w-5 h-[1px] bg-[#ebf0ed]"></div>
+
+      <!-- 2. Fit View / Center -->
+      <button class="tool-btn" onclick="fitView(true)" aria-label="适配视野">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+          <circle cx="12" cy="12" r="2.2"/>
+        </svg>
+        <span class="tool-tip">居中适配视野</span>
+      </button>
+
+      <!-- 3. Reset Flow -->
+      <button class="tool-btn" onclick="resetDemo()" aria-label="重置演示">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+        </svg>
+        <span class="tool-tip">重置卡片与流程</span>
+      </button>
+
+      <!-- 4. Micro-Sound Toggle -->
+      <button id="btn-sound-toggle" class="tool-btn is-active" onclick="toggleSound()" aria-label="开关微音效">
+        <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        <svg id="icon-sound-off" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+        </svg>
+        <span class="tool-tip" id="tip-sound-toggle">微音效：已开启</span>
+      </button>
+    </aside>
+
+    <!-- ============================================================
+         WORLD STAGE (Edges SVG + Nodes + Ground Cards)
+         ============================================================ -->
+    <div id="world-stage">
+      <!-- Flow Edges SVG -->
+      <svg id="edges-svg" width="1500" height="760" class="overflow-visible pointer-events-none absolute top-0 left-0">
+        <defs>
+          <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#cbd6d0" />
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#245c43" />
+          </marker>
+          <marker id="arrow-lavender" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#c7bdd9" />
+          </marker>
+        </defs>
+        <g id="edges-layer"></g>
+      </svg>
+
+      <!-- Nodes Layer -->
+      <div id="nodes-layer"></div>
+
+      <!-- Ground Cards Layer (Landed cards waiting to be picked up) -->
+      <div id="ground-cards-layer"></div>
+    </div>
+
+    <!-- ============================================================
+         BOTTOM-LEFT MINIMAP & ZOOM CONTROLS
+         ============================================================ -->
+    <div class="absolute bottom-3 left-3 sm:left-4 z-40 flex flex-col gap-1.5 select-none">
+      <!-- Live Minimap Box -->
+      <div id="minimap-panel" class="hidden sm:block w-[184px] h-[94px] bg-white/95 backdrop-blur-xs border border-[#dde6e1] rounded-xl shadow-[0_6px_18px_rgba(20,44,32,0.08)] p-1.5 overflow-hidden">
+        <svg id="minimap-svg" viewBox="0 0 1440 640" class="w-full h-full">
+          <g id="minimap-nodes"></g>
+          <rect id="minimap-viewport" x="40" y="40" width="900" height="480" rx="18" fill="rgba(36,92,67,0.06)" stroke="#3e725a" stroke-width="10" />
+        </svg>
+      </div>
+
+      <!-- Control Strip -->
+      <div class="inline-flex items-center gap-1 bg-white/95 backdrop-blur-xs border border-[#dde6e1] rounded-xl px-1.5 py-1 shadow-[0_6px_18px_rgba(20,44,32,0.08)] text-[#4f6459]">
+        <button id="btn-minimap-toggle" onclick="toggleMinimap()" class="hidden sm:flex w-7 h-7 rounded-lg items-center justify-center hover:bg-[#eef4f1] transition" title="显示/隐藏缩略图">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+        </button>
+        <button id="btn-tool-hand" onclick="setCanvasTool('pan')" class="w-7 h-7 rounded-lg flex items-center justify-center bg-[#e3f1ea] text-[#235c43] transition" title="抓手拖动画布">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+        </button>
+        <button id="btn-tool-select" onclick="setCanvasTool('select')" class="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[#eef4f1] transition" title="选择指针">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+        </button>
+        <div class="w-[1px] h-4 bg-[#e2eae5] mx-0.5"></div>
+        <button onclick="zoomBy(-0.12)" class="w-6 h-7 rounded-md flex items-center justify-center hover:bg-[#eef4f1] text-[15px] font-medium transition" title="缩小">−</button>
+        <button id="zoom-label" onclick="fitView(true)" class="px-1.5 text-[12px] font-medium tabular-nums text-[#2c4036] hover:text-[#245c43] transition" title="点击复位视野">100%</button>
+        <button onclick="zoomBy(0.12)" class="w-6 h-7 rounded-md flex items-center justify-center hover:bg-[#eef4f1] text-[15px] font-medium transition" title="放大">+</button>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         BOTTOM-CENTER ACTIVE FLOW BAR
+         ============================================================ -->
+    <div id="bottom-flow-bar" class="absolute bottom-3 left-1/2 -translate-x-1/2 z-40 bg-white/96 backdrop-blur-xs border border-[#dce6e0] rounded-2xl px-3 py-1.5 shadow-[0_8px_24px_rgba(20,44,32,0.09)] flex items-center gap-2 sm:gap-3 max-w-[calc(100vw-24px)]">
+      <div class="hidden md:flex items-center gap-1.5 text-[12px] text-[#6d8075] min-w-0">
+        <span>来自</span>
+        <span id="bar-prev" class="text-[#273a30] font-medium truncate max-w-[138px]">FastAPI 入口</span>
+      </div>
+      <div class="hidden md:block w-[1px] h-3.5 bg-[#e2eae5]"></div>
+      <div class="flex items-center gap-1.5 text-[12px] text-[#6d8075] min-w-0">
+        <span>通向</span>
+        <span id="bar-next" class="text-[#273a30] font-medium truncate max-w-[148px]">2. 判断首次提交与权限</span>
+      </div>
+      <button id="btn-expand-explain" onclick="toggleNodeDrawer()" class="px-3 py-1 rounded-xl bg-[#e3f1ea] hover:bg-[#d2eadf] text-[#20583f] text-[12px] font-semibold transition whitespace-nowrap">
+        展开讲解
+      </button>
+    </div>
+
+  </main>
+
+  <!-- ============================================================
+       HOVER PREVIEW TOOLTIP (FOR HUNG CARDS ON ROPE)
+       ============================================================ -->
+  <div id="rope-hover-preview"></div>
+
+  <!-- ============================================================
+       FLOATING DRAG GHOST CARD
+       ============================================================ -->
+  <div id="drag-ghost"></div>
+
+  <!-- ============================================================
+       TRADE CONFIRMATION POPOVER (ANCHORED BESIDE NODE)
+       ============================================================ -->
+  <div id="trade-popover" role="dialog" aria-modal="true" aria-label="交易确认">
+    <!-- Populated dynamically -->
+  </div>
+
+  <!-- ============================================================
+       NODE DETAIL EXPLANATION DRAWER (Works in both Card Mode ON/OFF)
+       ============================================================ -->
+  <section id="node-drawer" aria-label="节点讲解">
+    <div class="px-4 py-3 border-b border-[#e8efeb] flex items-center justify-between gap-2 bg-[#f8fbf9]">
+      <div class="min-w-0">
+        <div id="drawer-node-tag" class="text-[11px] font-semibold text-[#245c43]">01 · 入口</div>
+        <h3 id="drawer-node-title" class="text-[14.5px] font-bold text-[#182920] truncate">1. HTTP 入口收到答卷</h3>
+      </div>
+      <button onclick="closeNodeDrawer()" class="w-7 h-7 rounded-lg flex items-center justify-center text-[#788c81] hover:bg-[#e8f0ec] hover:text-[#1b2d23] transition">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div id="drawer-body" class="p-4 overflow-y-auto soft-scroll text-[13px] leading-relaxed text-[#2b3f34]">
+      <!-- Populated dynamically -->
+    </div>
+  </section>
+
+  <!-- ============================================================
+       CARD READER MODAL (4 Category Colors + Copyable Highlighted Markdown)
+       ============================================================ -->
+  <div id="reader-backdrop" onclick="onReaderBackdropClick(event)">
+    <article id="reader-modal" role="dialog" aria-modal="true" aria-label="阅读卡片">
+      <!-- Color header band -->
+      <div id="reader-header" class="px-5 py-4 border-b flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center flex-wrap gap-2 mb-1.5">
+            <span id="reader-cat-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"></span>
+            <span id="reader-type-code" class="font-mono text-[11.5px] text-[#5e7267]"></span>
+          </div>
+          <h2 id="reader-title" class="text-[18px] font-bold text-[#16251d] leading-snug"></h2>
+          <div id="reader-meta-chips" class="flex items-center flex-wrap gap-1.5 mt-2"></div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-copy-md" onclick="copyCurrentCardMarkdown()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-[#d0ddd6] text-[12px] font-semibold text-[#1f4533] shadow-xs transition">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copy-md-label">复制 Markdown</span>
+          </button>
+          <button onclick="closeCardReader()" class="w-8 h-8 rounded-xl bg-white/80 hover:bg-white border border-transparent hover:border-[#d5e0da] flex items-center justify-center text-[#5f7469] hover:text-[#182920] transition" title="关闭 (ESC)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Rendered selectable Markdown body -->
+      <div id="reader-content" class="px-5 py-4 overflow-y-auto soft-scroll md-body flex-1 bg-white"></div>
+
+      <!-- Footer hint -->
+      <div class="px-5 py-2.5 bg-[#f8faf9] border-t border-[#ebf1ee] flex items-center justify-between text-[11.5px] text-[#75897e]">
+        <span>只读 Markdown · 正文与代码块均可直接选中复制</span>
+        <span>按 ESC 或点击空白处关闭</span>
+      </div>
+    </article>
+  </div>
+
+  <!-- Subtle Toast Feedback Pill -->
+  <div id="toast-pill" role="status" aria-live="polite"></div>
+
+  <!-- ============================================================
+       JAVASCRIPT ENGINE: Data, Physics Rope, Drag/Drop, Trades, Audio
+       ============================================================ -->
+  <script>
+    /* ============================================================
+       1. CARD CATALOG (5 Authentic Code-Flow Cards across 4 Colors)
+       ============================================================ */
+    const CATEGORY_META = {
+      theme:  { label: '主题色 · 核心载荷', dot: '#245c43', badgeBg: '#e4f2eb', badgeInk: '#1c4d37', headerBg: '#edf6f1', border: '#8dbba5' },
+      green:  { label: '绿色 · 校验通过',   dot: '#1d8354', badgeBg: '#e3f7ed', badgeInk: '#14623e', headerBg: '#ecf9f2', border: '#7bd0a6' },
+      red:    { label: '红色 · 告警剥离',   dot: '#c43b3b', badgeBg: '#fdeaea', badgeInk: '#962626', headerBg: '#fef1f1', border: '#eba0a0' },
+      yellow: { label: '黄色 · 权限凭证',   dot: '#b77911', badgeBg: '#fef4db', badgeInk: '#855507', headerBg: '#fff9eb', border: '#e8c474' }
+    };
+
+    const CARD_DEFS = {
+      raw_payload: {
+        id: 'raw_payload',
+        title: '原始请求体',
+        enTitle: 'RawPayload',
+        shortTitle: '原始请求体',
+        category: 'theme',
+        icon: 'envelope',
+        originNodeId: 'n1',
+        originLabel: '01 · HTTP 入口收到答卷',
+        usableAt: ['02 · 出示保留', '03 · 清洗拆分'],
+        summary: '小林提交表单时发来的原始 HTTP JSON 与幂等键，里面夹带了一个未声明的调试字段。',
+        snippetPreview: 'POST /api/forms/42/submit · extra_debug_flag: true',
+        markdown: `## 原始请求体（RawPayload）
+
+这是前端点击「提交答卷」后，**FastAPI 路由入口**接收到的第一手请求数据。此时尚未做权限判断，也尚未按字段 Schema 裁剪。
+
+> **小提示**：你可以先把它**出示**给「02 · 判断首次提交与权限」（不会消耗原卡），再把它**交出**给「03 · 按字段定义规范化答案」。
+
+### 请求报文与载荷
+
+\`\`\`http
+POST /api/forms/42/submit HTTP/1.1
+Authorization: Bearer [REDACTED]
+Idempotency-Key: idem_form42_u108_20261126
+Content-Type: application/json
+\`\`\`
+
+\`\`\`json
+{
+  "form_id": 42,
+  "form_version": 3,
+  "respondent": "xiaolin",
+  "answers": {
+    "q_name": "  小林 ",
+    "q_score": "95",
+    "q_comment": "节奏很清晰"
+  },
+  "extra_debug_flag": true
+}
+\`\`\`
+
+### 关键观察
+- \`Idempotency-Key\` 用于防止网络抖动导致的重复提交。
+- \`q_name\` 含有前后空格，\`q_score\` 仍是字符串 \`"95"\`。
+- \`extra_debug_flag\` 并不在表单定义里，后续会被 Schema 规范化环节剥离。`
+      },
+
+      submit_permit: {
+        id: 'submit_permit',
+        title: '首次提交凭证',
+        enTitle: 'SubmitPermit',
+        shortTitle: '首次提交凭证',
+        category: 'yellow',
+        icon: 'key',
+        originNodeId: 'n2',
+        originLabel: '02 · 判断首次提交与权限',
+        usableAt: ['05 · 审计归档'],
+        summary: '校验请求头与幂等键后签发的通行凭证，证明小林有权提交且此次属于首次落盘。',
+        snippetPreview: 'SubmitPermit(user="xiaolin", mode="FIRST_SUBMIT")',
+        markdown: `## 首次提交凭证（SubmitPermit）
+
+节点 02 只**读取**了 \`RawPayload\` 中的身份令牌与 \`Idempotency-Key\`，并未修改或消费答卷正文，因此原卡得以保留。
+
+### 权限与幂等判定逻辑
+
+\`\`\`python
+def verify_submit_permit(payload: RawPayload, repo: IdemRepo) -> SubmitPermit:
+    user = auth.verify_bearer(payload.headers["Authorization"])
+    if not acl.can_submit(user, form_id=payload.form_id):
+        raise HTTPException(status_code=403, detail="无权提交该表单")
+
+    existing = repo.find_by_key(payload.headers["Idempotency-Key"])
+    if existing is not None:
+        return SubmitPermit(user=user.name, mode="REPLAY_SAFE", locked=False)
+
+    # 占用幂等槽位，放行首次提交
+    repo.reserve(payload.headers["Idempotency-Key"], ttl_seconds=600)
+    return SubmitPermit(
+        user="xiaolin",
+        form_id=42,
+        mode="FIRST_SUBMIT",
+        locked=True,
+    )
+\`\`\`
+
+### 凭证去向
+- 这张黄色凭证可以直接拖给 **05 · 返回响应与审计归档**，记入安全审计轨迹。`
+      },
+
+      clean_answers: {
+        id: 'clean_answers',
+        title: '标准化答案行',
+        enTitle: 'CleanAnswers',
+        shortTitle: '标准化答案行',
+        category: 'green',
+        icon: 'check',
+        originNodeId: 'n3',
+        originLabel: '03 · 按字段定义规范化答案',
+        usableAt: ['04 · 锁定版本并事务落盘'],
+        summary: '按表单 Schema v3 完成去空格、类型强转后的纯净答案行，可直接进入数据库事务。',
+        snippetPreview: '[{"field":"q_name","val":"小林"}, {"field":"q_score","val":95}]',
+        markdown: `## 标准化答案行（CleanAnswers）
+
+经过节点 03 的 Schema 规范化后，原始脏数据已经转换成了**严格对齐表结构**的强类型记录列表。
+
+> 绿色卡片代表「已通过校验、可直接向下游落盘」的健康数据结构。
+
+### 转换后的答案行
+
+\`\`\`json
+{
+  "form_id": 42,
+  "schema_version": 3,
+  "normalized_rows": [
+    { "field_key": "q_name",    "value_type": "text", "value": "小林" },
+    { "field_key": "q_score",   "value_type": "int",  "value": 95 },
+    { "field_key": "q_comment", "value_type": "text", "value": "节奏很清晰" }
+  ]
+}
+\`\`\`
+
+### 规范化执行要点
+
+\`\`\`python
+# 1. 字符串去除首尾空白："  小林 " -> "小林"
+# 2. 数值字段强转为 int："95" -> 95
+# 3. 确认必填字段 q_name / q_score 均不为空
+\`\`\`
+
+### 下一步
+- 将这张卡片拖到 **04 · 锁定版本并事务落盘**，换取最终的数据库事务提交回执。`
+      },
+
+      schema_warning: {
+        id: 'schema_warning',
+        title: '被剔除的未知字段',
+        enTitle: 'SchemaWarning',
+        shortTitle: '未知字段告警',
+        category: 'red',
+        icon: 'alert',
+        originNodeId: 'n3',
+        originLabel: '03 · 按字段定义规范化答案',
+        usableAt: ['05 · 审计归档'],
+        summary: '表单 Schema v3 拒绝了未注册字段 extra_debug_flag，将其静默剥离并生成旁路告警。',
+        snippetPreview: 'stripped_keys: ["extra_debug_flag"] · policy: "ignore"',
+        markdown: `## 被剔除的未知字段（SchemaWarning）
+
+在「一张换多张」的规范化步骤里，节点 03 不仅吐出了健康的 \`CleanAnswers\`，还把**不属于表单定义的多余字段**单独剥离成了这张红色告警卡。
+
+> 这样既不会让主事务因多余调试字段崩溃，也能把异常线索完整上报给监控与审计。
+
+### 剥离记录详情
+
+\`\`\`json
+{
+  "level": "WARN",
+  "code": "UNKNOWN_FIELD_STRIPPED",
+  "form_id": 42,
+  "schema_version": 3,
+  "policy": "extra=ignore",
+  "stripped_fields": [
+    {
+      "path": "$.extra_debug_flag",
+      "raw_value": true,
+      "reason": "未在 FormSchema(v3) 字段白名单中声明"
+    }
+  ]
+}
+\`\`\`
+
+### 建议处理
+- 可直接将这张红卡拖入 **05 · 返回响应与审计归档**，完成异常字段的监控上报。`
+      },
+
+      tx_receipt: {
+        id: 'tx_receipt',
+        title: '事务提交回执',
+        enTitle: 'TxReceipt',
+        shortTitle: '事务提交回执',
+        category: 'theme',
+        icon: 'receipt',
+        originNodeId: 'n4',
+        originLabel: '04 · 锁定版本并事务落盘',
+        usableAt: ['05 · 审计归档'],
+        summary: 'PostgreSQL 行锁与事务原子提交后生成的持久化凭证，包含唯一答卷编号 #9042。',
+        snippetPreview: 'COMMIT; → submission_id: 9042 · status: "committed"',
+        markdown: `## 事务提交回执（TxReceipt）
+
+节点 04 在单个 PostgreSQL 事务中锁定了表单版本行，确保提交瞬间表单没有被管理员下架或改版，随后原子写入主表与 3 条答案明细。
+
+### 事务执行 SQL
+
+\`\`\`sql
+BEGIN;
+
+-- 共享行锁校验表单仍处于 v3 发布态
+SELECT version, status
+FROM forms
+WHERE id = 42
+FOR SHARE;
+
+INSERT INTO submissions (form_id, form_version, respondent)
+VALUES (42, 3, 'xiaolin')
+RETURNING id; -- -> 9042
+
+INSERT INTO submission_answers (submission_id, field_key, value_text)
+VALUES
+  (9042, 'q_name', '小林'),
+  (9042, 'q_score', '95'),
+  (9042, 'q_comment', '节奏很清晰');
+
+COMMIT;
+\`\`\`
+
+### 返回的回执对象
+
+\`\`\`json
+{
+  "submission_id": 9042,
+  "status": "committed",
+  "rows_written": 4,
+  "committed_at": "2026-11-26T21:37:18+08:00"
+}
+\`\`\`
+
+### 闭环最后一步
+- 把这张回执拖给 **05 · 返回响应与审计归档**，完成整条链路并向客户端返回 \`HTTP 201 Created\`！`
+      }
+    };
+
+    /* ============================================================
+       2. GRAPH NODES, EDGES & TRADE RULES
+       ============================================================ */
+    const NODES = [
+      // Lavender third-party nodes
+      {
+        id: 'lib_fastapi',
+        kind: 'lavender',
+        title: 'FastAPI',
+        subtitle: '第三方库',
+        x: 100,
+        y: 165,
+        width: 196,
+        height: 62
+      },
+      {
+        id: 'lib_pg',
+        kind: 'lavender',
+        title: 'PostgreSQL',
+        subtitle: '事务引擎',
+        x: 845,
+        y: 500,
+        width: 196,
+        height: 62
+      },
+      // 5 Main Code Flow Nodes
+      {
+        id: 'n1',
+        kind: 'main',
+        stepTag: '01 · 入口',
+        title: '1. HTTP 入口收到答卷',
+        roleTag: '只发 · 产出原始请求',
+        x: 100,
+        y: 345,
+        width: 232,
+        height: 88,
+        prevLabel: 'FastAPI 路由层',
+        nextLabel: '2. 判断首次提交与权限',
+        emitCardId: 'raw_payload',
+        trades: [],
+        explanation: `FastAPI 接收到前端发来的 <code>POST /api/forms/42/submit</code> 请求后，解析 HTTP 头部的 <code>Authorization</code> 与 <code>Idempotency-Key</code>，连同 JSON 正文打包为 <code>RawPayload</code>。`,
+        codeExcerpt: `@router.post("/forms/{form_id}/submit")\nasync def submit_form(req: Request, body: dict):\n    payload = RawPayload.from_http(req, body)\n    return await pipeline.run(payload)`
+      },
+      {
+        id: 'n2',
+        kind: 'main',
+        elevated: true,
+        stepTag: '02',
+        title: '2. 判断首次提交与权限',
+        roleTag: '出示保留 · 签发凭证',
+        x: 416,
+        y: 160,
+        width: 232,
+        height: 88,
+        prevLabel: '1. HTTP 入口收到答卷',
+        nextLabel: '3. 按字段定义规范化答案',
+        trades: [
+          {
+            accepts: 'raw_payload',
+            mode: 'keep', // 出示保留！
+            typeBadge: '出示保留',
+            outputs: ['submit_permit'],
+            caption: '读取请求头与幂等键确认小林有权提交且非重复请求，原答卷数据完整保留。'
+          }
+        ],
+        explanation: `此节点像一道只读安检门：它检查 <code>RawPayload</code> 的身份令牌与幂等键，签发 <code>SubmitPermit</code> 凭证，但<strong>不消耗</strong>原始答卷载荷，让主链路继续安全流转。`,
+        codeExcerpt: `permit = verify_submit_permit(payload, idem_repo)\nif permit.mode == "REPLAY_SAFE":\n    return cached_response(payload.idem_key)`
+      },
+      {
+        id: 'n3',
+        kind: 'main',
+        stepTag: '03',
+        title: '3. 按字段定义规范化答案',
+        roleTag: '一换多 · 清洗并剥离',
+        x: 562,
+        y: 345,
+        width: 232,
+        height: 88,
+        prevLabel: '2. 判断首次提交与权限',
+        nextLabel: '4. 锁定版本并事务落盘',
+        trades: [
+          {
+            accepts: 'raw_payload',
+            mode: 'consume', // 交出消耗，一张换两张！
+            typeBadge: '一张换多张',
+            outputs: ['clean_answers', 'schema_warning'],
+            caption: '按表单 Schema 清洗裁剪出合法答案行，并将多余的调试字段剥离为告警记录。'
+          }
+        ],
+        explanation: `依据表单 v3 的字段定义执行严格清洗：把合法字段转成强类型的 <code>CleanAnswers</code>，同时将未声明的 <code>extra_debug_flag</code> 单独拆分出 <code>SchemaWarning</code>。`,
+        codeExcerpt: `clean_rows, warnings = normalize_by_schema(\n    payload.answers, schema=form_v3, extra="ignore"\n)`
+      },
+      {
+        id: 'n4',
+        kind: 'main',
+        stepTag: '04',
+        title: '4. 锁定版本并事务落盘',
+        roleTag: '一换一 · 事务提交',
+        x: 845,
+        y: 345,
+        width: 232,
+        height: 88,
+        prevLabel: '3. 按字段定义规范化答案',
+        nextLabel: '5. 返回响应与审计归档',
+        trades: [
+          {
+            accepts: 'clean_answers',
+            mode: 'consume',
+            typeBadge: '数据转换',
+            outputs: ['tx_receipt'],
+            caption: '在数据库行锁与事务内写入答卷主表和明细行，提交后返回唯一答卷编号。'
+          }
+        ],
+        explanation: `开启 PostgreSQL 事务并对表单版本行加 <code>FOR SHARE</code> 锁，确保写入期间 Schema 不会变动；主表与明细表全部写入成功后 <code>COMMIT</code>，产出 <code>TxReceipt</code>。`,
+        codeExcerpt: `async with db.transaction():\n    await lock_form_version(42, version=3)\n    sub_id = await insert_submission(clean_rows)\n    return TxReceipt(submission_id=sub_id)`
+      },
+      {
+        id: 'n5',
+        kind: 'main',
+        stepTag: '05 · 归档',
+        title: '5. 返回响应与审计归档',
+        roleTag: '只收 · 闭环终点',
+        x: 1128,
+        y: 345,
+        width: 232,
+        height: 88,
+        prevLabel: '4. 锁定版本并事务落盘',
+        nextLabel: '闭环完成 · HTTP 201',
+        trades: [
+          {
+            accepts: 'tx_receipt',
+            mode: 'consume',
+            typeBadge: '仅接收 · 闭环归档',
+            outputs: [],
+            archiveLabel: 'HTTP 201 已响应',
+            sideEffectToast: 'HTTP 201 Created 已返回客户端，闭环达成！',
+            caption: '依据事务回执构造 HTTP 201 Created 响应返回客户端，完成整次提交闭环。'
+          },
+          {
+            accepts: 'submit_permit',
+            mode: 'consume',
+            typeBadge: '仅接收 · 审计落库',
+            outputs: [],
+            archiveLabel: '审计凭证已记账',
+            sideEffectToast: '首次提交凭证已写入安全审计日志',
+            caption: '将首次提交权限与幂等占用凭证记入审计日志，供后续回溯核验。'
+          },
+          {
+            accepts: 'schema_warning',
+            mode: 'consume',
+            typeBadge: '仅接收 · 告警上报',
+            outputs: [],
+            archiveLabel: '字段告警已上报',
+            sideEffectToast: '未知字段告警已异步上报至监控面板',
+            caption: '将清洗阶段剥离的未知字段告警上报至监控系统，不影响主响应返回。'
+          }
+        ],
+        explanation: `作为链路终点，此节点只接收结果卡片而不产生新道具：收到 <code>TxReceipt</code> 即返回 <code>201 Created</code>，收到 <code>SubmitPermit</code> 或 <code>SchemaWarning</code> 则分别记入审计与监控。`,
+        codeExcerpt: `audit.record(permit=permit, warnings=warnings)\nreturn JSONResponse(\n    status_code=201,\n    content={"submission_id": receipt.submission_id}\n)`
+      }
+    ];
+
+    const EDGES = [
+      { id: 'e_fa_n1', from: 'lib_fastapi', to: 'n1', style: 'lavender-down' },
+      { id: 'e_pg_n4', from: 'lib_pg',      to: 'n4', style: 'lavender-up' },
+      { id: 'e_n1_n2', from: 'n1',          to: 'n2', style: 'curve-up' },
+      { id: 'e_n2_n3', from: 'n2',          to: 'n3', style: 'curve-down' },
+      { id: 'e_n1_n3', from: 'n1',          to: 'n3', style: 'spine-soft' },
+      { id: 'e_n3_n4', from: 'n3',          to: 'n4', style: 'spine' },
+      { id: 'e_n4_n5', from: 'n4',          to: 'n5', style: 'spine' }
+    ];
+
+    /* ============================================================
+       3. APPLICATION STATE
+       ============================================================ */
+    let uidCounter = 1;
+    function nextUid() { return 'card_' + (uidCounter++); }
+
+    const state = {
+      cardMode: true,
+      soundEnabled: true,
+      canvasTool: 'pan', // 'pan' | 'select'
+      minimapOpen: true,
+      drawerOpen: false,
+      selectedNodeId: 'n2', // Highlight elevated node cleanly at start (just like screenshot)
+
+      // Viewport camera
+      panX: 0,
+      panY: 0,
+      zoom: 1,
+
+      // Active cards
+      // ropeCards: [{ uid, cardId, t, sway, swayVel }]
+      ropeCards: [],
+      // groundCards: [{ uid, cardId, x, y, rot, fresh }]
+      groundCards: [],
+
+      // Node 05 archived items: [{ cardId, label, category }]
+      archivedAtSink: [],
+
+      // Active edges unlocked by user actions
+      activeEdges: new Set(['e_n1_n2', 'e_n2_n3']),
+
+      // Milestones
+      milestones: {
+        pick: false,
+        hang: false,
+        trade: false,
+        read: false
+      },
+
+      // Pending Trade Popover
+      pendingTrade: null, // { cardUid, sourceType, originMeta, nodeId, rule }
+
+      // Reader Modal
+      readingCardId: null,
+
+      // Drag session
+      drag: null
+    };
+
+    /* ============================================================
+       4. PROCEDURAL WEB AUDIO FOLEY (Zero external sound URLs)
+       ============================================================ */
+    let audioCtx = null;
+
+    function ensureAudio() {
+      if (!state.soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    const sfx = {
+      // Soft squish-pop when node emits a card
+      squishPop() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(130, now + 0.07);
+        osc.frequency.exponentialRampToValueAtTime(460, now + 0.16);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      },
+
+      // Soft wooden clothespin clip + gentle twine twang
+      ropeClip() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        // Click
+        const osc1 = ctx.createOscillator();
+        const g1 = ctx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(680, now);
+        osc1.frequency.exponentialRampToValueAtTime(240, now + 0.045);
+        g1.gain.setValueAtTime(0.09, now);
+        g1.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc1.connect(g1);
+        g1.connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.07);
+
+        // Warm low string pluck
+        const osc2 = ctx.createOscillator();
+        const g2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(295, now + 0.015);
+        osc2.frequency.exponentialRampToValueAtTime(248, now + 0.24);
+        g2.gain.setValueAtTime(0.06, now + 0.015);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc2.connect(g2);
+        g2.connect(ctx.destination);
+        osc2.start(now + 0.015);
+        osc2.stop(now + 0.3);
+      },
+
+      // Subtle paper lift
+      pickUp() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(360, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.06);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      },
+
+      // Pleasant 2-note trade confirmation chime
+      tradeSuccess() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          const t = now + i * 0.065;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.085, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.3);
+        });
+      },
+
+      // Gentle spring boing on invalid drop snap-back
+      snapBack() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(195, now + 0.12);
+        osc.frequency.exponentialRampToValueAtTime(255, now + 0.22);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      },
+
+      // Crisp toggle click
+      toggle(on) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(on ? 420 : 520, now);
+        osc.frequency.exponentialRampToValueAtTime(on ? 580 : 340, now + 0.07);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }
+    };
+
+    /* ============================================================
+       5. INLINE SVG ICON HELPER
+       ============================================================ */
+    function getCardIconSvg(iconName, size = 13) {
+      const p = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"`;
+      switch (iconName) {
+        case 'envelope':
+          return `<svg ${p}><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
+        case 'key':
+          return `<svg ${p}><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`;
+        case 'check':
+          return `<svg ${p}><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
+        case 'alert':
+          return `<svg ${p}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+        case 'receipt':
+        default:
+          return `<svg ${p}><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>`;
+      }
+    }
+
+    /* ============================================================
+       6. LIVE SPRING-PHYSICS ROPE ENGINE
+       ============================================================ */
+    const ropePhysics = {
+      width: 600,
+      pinInset: 14,
+      pinY: 14,
+      baseSag: 34,
+      sag: 34,
+      sagVel: 0,
+      magneticPull: 0,
+      magneticT: null
+    };
+
+    function getRopePoint(t, sagVal = ropePhysics.sag) {
+      const x0 = ropePhysics.pinInset;
+      const y0 = ropePhysics.pinY;
+      const x2 = ropePhysics.width - ropePhysics.pinInset;
+      const y2 = ropePhysics.pinY;
+      const cx = (x0 + x2) / 2;
+      // For a quadratic Bezier with equal endpoints y0, midpoint y(0.5) = y0 + sag => cy = y0 + 2*sag
+      const cy = y0 + sagVal * 2;
+
+      const u = 1 - t;
+      const x = u * u * x0 + 2 * u * t * cx + t * t * x2;
+      const y = u * u * y0 + 2 * u * t * cy + t * t * y2;
+
+      // Tangent derivative
+      const dx = 2 * u * (cx - x0) + 2 * t * (x2 - cx);
+      const dy = 2 * u * (cy - y0) + 2 * t * (y2 - cy);
+      const angleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+
+      return { x, y, angleDeg };
+    }
+
+    function twangRope(impulse = 9) {
+      ropePhysics.sagVel += impulse;
+      // Gently excite sway on existing hung cards
+      state.ropeCards.forEach((rc, idx) => {
+        rc.swayVel += (idx % 2 === 0 ? 1 : -1) * (impulse * 0.45);
+      });
+    }
+
+    function updateRopeGeometrySize() {
+      const wrap = document.getElementById('rope-wrapper');
+      if (!wrap) return;
+      const rect = wrap.getBoundingClientRect();
+      ropePhysics.width = Math.max(320, rect.width);
+
+      // Update right pin position
+      const pinRight = document.getElementById('rope-pin-right');
+      if (pinRight) {
+        const rx = ropePhysics.width - ropePhysics.pinInset;
+        pinRight.querySelectorAll('circle').forEach(c => c.setAttribute('cx', rx.toFixed(1)));
+      }
+    }
+
+    function ropeAnimationLoop() {
+      const targetSag = ropePhysics.baseSag + state.ropeCards.length * 4.2 + ropePhysics.magneticPull;
+      // Spring integration (damped harmonic oscillator)
+      const stiffness = 0.14;
+      const damping = 0.78;
+      const force = (targetSag - ropePhysics.sag) * stiffness;
+      ropePhysics.sagVel = (ropePhysics.sagVel + force) * damping;
+      ropePhysics.sag += ropePhysics.sagVel;
+
+      // Update SVG rope curve paths
+      const x0 = ropePhysics.pinInset;
+      const y0 = ropePhysics.pinY;
+      const x2 = ropePhysics.width - ropePhysics.pinInset;
+      const y2 = ropePhysics.pinY;
+      const cx = (x0 + x2) / 2;
+      const cy = y0 + ropePhysics.sag * 2;
+      const d = `M ${x0} ${y0} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2}`;
+      const dShadow = `M ${x0} ${y0 + 3} Q ${cx.toFixed(1)} ${(cy + 5).toFixed(1)} ${x2.toFixed(1)} ${y2 + 3}`;
+
+      document.getElementById('rope-path-main').setAttribute('d', d);
+      document.getElementById('rope-path-highlight').setAttribute('d', d);
+      document.getElementById('rope-path-shadow').setAttribute('d', dShadow);
+
+      // Update magnetic drop indicator if active
+      const dropInd = document.getElementById('rope-drop-indicator');
+      if (ropePhysics.magneticT !== null) {
+        const pt = getRopePoint(ropePhysics.magneticT);
+        dropInd.setAttribute('opacity', '1');
+        dropInd.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+      } else {
+        dropInd.setAttribute('opacity', '0');
+      }
+
+      // Position & sway every hung card along the live curve
+      for (const rc of state.ropeCards) {
+        // Pendulum spring back to 0
+        rc.swayVel = (rc.swayVel + (-rc.sway * 0.11)) * 0.84;
+        rc.sway += rc.swayVel;
+        if (Math.abs(rc.sway) < 0.02 && Math.abs(rc.swayVel) < 0.02) {
+          rc.sway = 0;
+          rc.swayVel = 0;
+        }
+
+        const el = document.getElementById('hung-' + rc.uid);
+        if (el) {
+          const pt = getRopePoint(rc.t);
+          const totalAngle = pt.angleDeg * 0.62 + rc.sway;
+          el.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) rotate(${totalAngle.toFixed(2)}deg)`;
+        }
+      }
+
+      requestAnimationFrame(ropeAnimationLoop);
+    }
+
+    /* ============================================================
+       7. RENDER GRAPH NODES, EDGES & MINIMAP
+       ============================================================ */
+    function getNodeById(id) {
+      return NODES.find(n => n.id === id);
+    }
+
+    function renderEdges() {
+      const layer = document.getElementById('edges-layer');
+      let html = '';
+
+      EDGES.forEach(edge => {
+        const from = getNodeById(edge.from);
+        const to = getNodeById(edge.to);
+        if (!from || !to) return;
+
+        let d = '';
+        let stroke = '#d2dcd6';
+        let strokeWidth = 1.6;
+        let dash = '';
+        let marker = 'url(#arrow-muted)';
+
+        if (edge.style === 'lavender-down') {
+          const x1 = from.x + from.width * 0.5;
+          const y1 = from.y + from.height + 2;
+          const x2 = to.x + to.width * 0.42;
+          const y2 = to.y - 4;
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          stroke = '#cfc7de';
+          dash = '5 5';
+          marker = 'url(#arrow-lavender)';
+        } else if (edge.style === 'lavender-up') {
+          const x1 = from.x + from.width * 0.5;
+          const y1 = from.y - 2;
+          const x2 = to.x + to.width * 0.42;
+          const y2 = to.y + to.height + 5;
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          stroke = '#cfc7de';
+          dash = '5 5';
+          marker = 'url(#arrow-lavender)';
+        } else if (edge.style === 'curve-up') {
+          // Iconic S-curve going up to elevated node 02 (mirrors screenshot!)
+          const x1 = from.x + from.width * 0.78;
+          const y1 = from.y - 2;
+          const x2 = to.x + to.width * 0.44;
+          const y2 = to.y + to.height + 4;
+          d = `M ${x1} ${y1} C ${x1 + 10} ${y1 - 85}, ${x2 - 22} ${y2 + 65}, ${x2} ${y2}`;
+          if (state.activeEdges.has(edge.id)) {
+            stroke = '#245c43';
+            strokeWidth = 2.1;
+            marker = 'url(#arrow-active)';
+          }
+        } else if (edge.style === 'curve-down') {
+          // Iconic S-curve going down from elevated node 02 to node 03
+          const x1 = from.x + from.width * 0.54;
+          const y1 = from.y + from.height + 2;
+          const x2 = to.x + to.width * 0.28;
+          const y2 = to.y - 4;
+          d = `M ${x1} ${y1} C ${x1 + 10} ${y1 + 78}, ${x2 - 14} ${y2 - 66}, ${x2} ${y2}`;
+          if (state.activeEdges.has(edge.id)) {
+            stroke = '#245c43';
+            strokeWidth = 2.1;
+            marker = 'url(#arrow-active)';
+          }
+        } else if (edge.style === 'spine-soft') {
+          const x1 = from.x + from.width + 2;
+          const y1 = from.y + from.height * 0.5;
+          const x2 = to.x - 5;
+          const y2 = to.y + to.height * 0.5;
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          stroke = state.activeEdges.has(edge.id) ? '#6ea189' : '#e0e7e3';
+          strokeWidth = state.activeEdges.has(edge.id) ? 1.8 : 1.4;
+          dash = '4 4';
+          marker = state.activeEdges.has(edge.id) ? 'url(#arrow-active)' : 'url(#arrow-muted)';
+        } else {
+          // Spine horizontal edge
+          const x1 = from.x + from.width + 2;
+          const y1 = from.y + from.height * 0.5;
+          const x2 = to.x - 5;
+          const y2 = to.y + to.height * 0.5;
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+          if (state.activeEdges.has(edge.id)) {
+            stroke = '#245c43';
+            strokeWidth = 2.1;
+            marker = 'url(#arrow-active)';
+          }
+        }
+
+        html += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" ${dash ? `stroke-dasharray="${dash}"` : ''} marker-end="${marker}" stroke-linecap="round" style="transition: stroke 0.3s ease, stroke-width 0.3s ease;" />`;
+      });
+
+      layer.innerHTML = html;
+    }
+
+    function hasActiveCard(cardId) {
+      return state.ropeCards.some(c => c.cardId === cardId) || state.groundCards.some(c => c.cardId === cardId);
+    }
+
+    function renderNodes() {
+      const layer = document.getElementById('nodes-layer');
+      let html = '';
+
+      NODES.forEach(node => {
+        if (node.kind === 'lavender') {
+          html += `
+            <div id="node-${node.id}" class="flow-node is-lavender" style="left:${node.x}px; top:${node.y}px;">
+              <div class="text-[13px] font-semibold text-[#473864]">${node.title}</div>
+              <div class="text-[11.5px] text-[#7a6b96] mt-0.5">${node.subtitle}</div>
+            </div>
+          `;
+          return;
+        }
+
+        const isSelected = state.selectedNodeId === node.id;
+        const classes = ['flow-node'];
+        if (node.elevated) classes.push('is-elevated');
+        if (isSelected) classes.push('is-selected');
+
+        // Emit button for Node 01 (only in Card Mode)
+        let actionChipHtml = '';
+        if (node.emitCardId) {
+          const alreadyOut = hasActiveCard(node.emitCardId);
+          const btnLabel = alreadyOut ? '已出卡' : (state.milestones.pick ? '再出一张' : '出卡');
+          const inviteCls = !alreadyOut ? 'is-inviting' : '';
+          actionChipHtml = `
+            <button
+              class="node-emit-btn card-mode-only ${inviteCls}"
+              onclick="event.stopPropagation(); handleEmitFromNode('${node.id}')"
+              title="${alreadyOut ? '画布或绳上已有此卡' : '点击挤出原始请求体卡片'}"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+              <span>${btnLabel}</span>
+            </button>
+          `;
+        } else {
+          // Subtle role pill in card mode
+          actionChipHtml = `
+            <span class="card-mode-only text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[#eef4f1] text-[#557063]">${node.roleTag.split(' · ')[0]}</span>
+          `;
+        }
+
+        // Archived badges on Node 05 (Sink)
+        let archivedHtml = '';
+        if (node.id === 'n5' && state.archivedAtSink.length > 0) {
+          const chips = state.archivedAtSink.map(item => {
+            const cat = CATEGORY_META[item.category];
+            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold" style="background:${cat.badgeBg}; color:${cat.badgeInk}; border:1px solid ${cat.border};">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:${cat.dot};"></span>${item.label}
+            </span>`;
+          }).join('');
+          archivedHtml = `<div class="card-mode-only flex flex-wrap gap-1 mt-2 pt-1.5 border-t border-[#ebf1ee]">${chips}</div>`;
+        }
+
+        // Dynamic Trade Beacon placeholder (activated during drag)
+        html += `
+          <div id="node-${node.id}" data-node-id="${node.id}" class="${classes.join(' ')}" style="left:${node.x}px; top:${node.y}px;" onclick="selectNode('${node.id}', true)">
+            <div class="trade-beacon" id="beacon-${node.id}"></div>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-[11px] font-medium text-[#6f8278] tracking-wide">${node.stepTag}</span>
+              ${actionChipHtml}
+            </div>
+            <div class="text-[13.5px] font-semibold text-[#182a21] leading-snug">${node.title}</div>
+            ${archivedHtml}
+          </div>
+        `;
+      });
+
+      layer.innerHTML = html;
+      renderMinimap();
+      updateBottomBar();
+    }
+
+    function renderMinimap() {
+      const g = document.getElementById('minimap-nodes');
+      if (!g) return;
+      let svg = '';
+      NODES.forEach(n => {
+        const fill = n.kind === 'lavender' ? '#cfc4e3' : (n.id === state.selectedNodeId ? '#245c43' : '#739182');
+        svg += `<rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="18" fill="${fill}" opacity="${n.kind === 'lavender' ? 0.75 : 0.9}" />`;
+      });
+      g.innerHTML = svg;
+      updateMinimapViewport();
+    }
+
+    function updateMinimapViewport() {
+      const vpRect = document.getElementById('minimap-viewport');
+      const canvas = document.getElementById('canvas-viewport');
+      if (!vpRect || !canvas) return;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const worldX = -state.panX / state.zoom;
+      const worldY = -state.panY / state.zoom;
+      const worldW = w / state.zoom;
+      const worldH = h / state.zoom;
+      vpRect.setAttribute('x', Math.max(-80, Math.min(1300, worldX)).toFixed(0));
+      vpRect.setAttribute('y', Math.max(-80, Math.min(540, worldY)).toFixed(0));
+      vpRect.setAttribute('width', Math.min(1500, worldW).toFixed(0));
+      vpRect.setAttribute('height', Math.min(720, worldH).toFixed(0));
+    }
+
+    /* ============================================================
+       8. RENDER HUNG CARDS & GROUND CARDS
+       ============================================================ */
+    function renderHungCards() {
+      const layer = document.getElementById('rope-cards-layer');
+      const emptyHint = document.getElementById('rope-empty-hint');
+      const countBadge = document.getElementById('rope-count-badge');
+
+      // Update rope empty cue & left-toolbar count badge
+      if (state.ropeCards.length === 0) {
+        emptyHint.style.opacity = '1';
+        countBadge.classList.add('hidden');
+      } else {
+        emptyHint.style.opacity = '0';
+        countBadge.textContent = String(state.ropeCards.length);
+        countBadge.classList.remove('hidden');
+      }
+
+      let html = '';
+      state.ropeCards.forEach(rc => {
+        const def = CARD_DEFS[rc.cardId];
+        const pt = getRopePoint(rc.t);
+        const totalAngle = pt.angleDeg * 0.62 + rc.sway;
+        html += `
+          <div
+            id="hung-${rc.uid}"
+            class="hung-card card-cat-${def.category}"
+            data-uid="${rc.uid}"
+            data-source="rope"
+            style="transform: translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) rotate(${totalAngle.toFixed(2)}deg);"
+          >
+            <div class="clothespin"></div>
+            <div class="hung-card-body">
+              <div class="card-accent-stripe"></div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="shrink-0" style="color:var(--card-main);">${getCardIconSvg(def.icon, 12)}</span>
+                <span class="text-[11.5px] font-bold text-[#192a21] truncate">${def.shortTitle}</span>
+              </div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-mono text-[9.5px] text-[#6d8076] truncate">${def.enTitle}</span>
+                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--card-main);"></span>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+
+      layer.innerHTML = html;
+
+      // Bind hover preview + pointer drag/click on each hung card
+      state.ropeCards.forEach(rc => {
+        const el = document.getElementById('hung-' + rc.uid);
+        if (!el) return;
+        el.addEventListener('pointerenter', () => showRopeHoverPreview(rc.uid, el));
+        el.addEventListener('pointerleave', () => hideRopeHoverPreview());
+        el.addEventListener('pointerdown', e => startCardPointerInteraction(e, rc.uid, 'rope'));
+      });
+    }
+
+    function renderGroundCards() {
+      const layer = document.getElementById('ground-cards-layer');
+      let html = '';
+
+      state.groundCards.forEach(gc => {
+        const def = CARD_DEFS[gc.cardId];
+        html += `
+          <div
+            id="ground-${gc.uid}"
+            class="ground-card card-mode-only card-cat-${def.category} ${gc.fresh ? 'is-fresh' : ''}"
+            data-uid="${gc.uid}"
+            data-source="ground"
+            style="left:${gc.x.toFixed(1)}px; top:${gc.y.toFixed(1)}px; transform: rotate(${gc.rot.toFixed(1)}deg);"
+          >
+            <button
+              class="quick-hang-btn"
+              title="一键挂上绳子"
+              onpointerdown="event.stopPropagation()"
+              onclick="event.stopPropagation(); quickHangGroundCard('${gc.uid}')"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+            </button>
+            <div class="ground-card-inner">
+              <div class="card-accent-stripe" style="top:-10px; left:-11px; right:-11px;"></div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="w-5 h-5 rounded-md flex items-center justify-center shrink-0" style="background:var(--card-bg); color:var(--card-main);">
+                  ${getCardIconSvg(def.icon, 12)}
+                </span>
+                <div class="min-w-0">
+                  <div class="text-[12px] font-bold text-[#172820] truncate leading-tight">${def.shortTitle}</div>
+                  <div class="font-mono text-[9.5px] text-[#6d8075] truncate">${def.enTitle}</div>
+                </div>
+              </div>
+              <div class="mt-2 pt-1.5 border-t border-[#edf2ef] flex items-center justify-between text-[10px] font-medium" style="color:var(--card-ink);">
+                <span>拖上绳 / 拖去交易</span>
+                <span class="opacity-70">点击读卡</span>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+
+      layer.innerHTML = html;
+
+      state.groundCards.forEach(gc => {
+        const el = document.getElementById('ground-' + gc.uid);
+        if (!el) return;
+        el.addEventListener('pointerdown', e => startCardPointerInteraction(e, gc.uid, 'ground'));
+      });
+    }
+
+    /* ============================================================
+       9. HOVER PREVIEW FOR HUNG CARDS
+       ============================================================ */
+    let hoverPreviewUid = null;
+
+    function showRopeHoverPreview(uid, el) {
+      if (state.drag || state.pendingTrade || !state.cardMode) return;
+      const rc = state.ropeCards.find(c => c.uid === uid);
+      if (!rc) return;
+      hoverPreviewUid = uid;
+      const def = CARD_DEFS[rc.cardId];
+      const cat = CATEGORY_META[def.category];
+      const rect = el.getBoundingClientRect();
+      const preview = document.getElementById('rope-hover-preview');
+
+      preview.className = `card-cat-${def.category}`;
+      preview.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:${cat.badgeBg}; color:${cat.badgeInk};">
+            <span class="w-1.5 h-1.5 rounded-full" style="background:${cat.dot};"></span>${cat.label}
+          </span>
+          <span class="font-mono text-[10px] text-[#788c81]">${def.enTitle}</span>
+        </div>
+        <div class="text-[13.5px] font-bold text-[#17281f] mb-1">${def.title}</div>
+        <p class="text-[11.5px] leading-relaxed text-[#4f6358] mb-2">${def.summary}</p>
+        <div class="font-mono text-[10.5px] px-2 py-1 rounded-lg bg-[#f3f7f5] border border-[#e2ebe6] text-[#284d3b] truncate mb-2">${def.snippetPreview}</div>
+        <div class="flex items-center justify-between text-[10.5px] text-[#7a8f84]">
+          <span>点击读全文</span>
+          <span>拖动可移位或交易</span>
+        </div>
+      `;
+
+      const centerX = Math.max(138, Math.min(window.innerWidth - 138, rect.left + rect.width / 2));
+      const topY = rect.bottom + 12;
+      preview.style.left = centerX + 'px';
+      preview.style.top = topY + 'px';
+      preview.classList.add('is-visible');
+    }
+
+    function hideRopeHoverPreview() {
+      hoverPreviewUid = null;
+      const preview = document.getElementById('rope-hover-preview');
+      preview.classList.remove('is-visible');
+    }
+
+    /* ============================================================
+       10. SQUISH & SPIT MECHANIC (捡卡)
+       ============================================================ */
+    function triggerNodeSquish(nodeId) {
+      const el = document.getElementById('node-' + nodeId);
+      if (!el) return;
+      el.classList.remove('anim-squish');
+      void el.offsetWidth; // Force reflow
+      el.classList.add('anim-squish');
+    }
+
+    function triggerNodeShake(nodeId) {
+      const el = document.getElementById('node-' + nodeId);
+      if (!el) return;
+      el.classList.remove('anim-shake');
+      void el.offsetWidth;
+      el.classList.add('anim-shake');
+    }
+
+    function handleEmitFromNode(nodeId) {
+      if (!state.cardMode) return;
+      const node = getNodeById(nodeId);
+      if (!node || !node.emitCardId) return;
+
+      if (hasActiveCard(node.emitCardId)) {
+        triggerNodeSquish(nodeId);
+        sfx.pickUp();
+        showToast('「原始请求体」已经在绳上或画布旁，拖去节点交易吧');
+        return;
+      }
+
+      emitCardsFromNode(nodeId, [node.emitCardId]);
+    }
+
+    function emitCardsFromNode(nodeId, cardIds) {
+      const node = getNodeById(nodeId);
+      if (!node) return;
+
+      triggerNodeSquish(nodeId);
+      sfx.squishPop();
+      markMilestone('pick');
+
+      // Unlock outgoing edge visually
+      if (nodeId === 'n1') {
+        state.activeEdges.add('e_n1_n2');
+        state.activeEdges.add('e_n1_n3');
+        renderEdges();
+      }
+
+      // Spit out right on the rebound peak (~145ms)
+      setTimeout(() => {
+        const nodeEl = document.getElementById('node-' + nodeId);
+        const startRect = nodeEl ? nodeEl.getBoundingClientRect() : { left: 260, top: 340, width: 220, height: 80 };
+        const startScreenX = startRect.left + startRect.width * 0.52;
+        const startScreenY = startRect.top + startRect.height * 0.55;
+
+        cardIds.forEach((cardId, idx) => {
+          const count = cardIds.length;
+          // Choose landing spot in world coords near the node
+          let offsetX = 24;
+          let offsetY = node.height + 30;
+          if (node.elevated) {
+            // Elevated node 02 spits cleanly to its right side
+            offsetX = node.width + 26;
+            offsetY = 12 + idx * 78;
+          } else if (count === 2) {
+            offsetX = idx === 0 ? -36 : 126;
+            offsetY = node.height + 34 + (idx === 1 ? 10 : 0);
+          } else {
+            offsetX = 36 + (Math.random() * 14 - 7);
+            offsetY = node.height + 32;
+          }
+
+          const landWorldX = node.x + offsetX;
+          const landWorldY = node.y + offsetY;
+          const landRot = count === 2 ? (idx === 0 ? -3.5 : 3.2) : (Math.random() > 0.5 ? -2.6 : 2.4);
+
+          const landScreen = worldToScreen(landWorldX + 74, landWorldY + 38);
+
+          // Parabolic flight animation, then land as collectible ground card
+          animateParabolicFlight(cardId, startScreenX, startScreenY, landScreen.x, landScreen.y, landRot, 440 + idx * 60, () => {
+            const uid = nextUid();
+            state.groundCards.push({
+              uid,
+              cardId,
+              x: landWorldX,
+              y: landWorldY,
+              rot: landRot,
+              fresh: true
+            });
+            renderGroundCards();
+            renderNodes();
+            spawnParticles(landScreen.x, landScreen.y, CATEGORY_META[CARD_DEFS[cardId].category].dot, 6);
+          });
+        });
+      }, 145);
+    }
+
+    function animateParabolicFlight(cardId, sx, sy, ex, ey, targetRot, duration, onComplete) {
+      const def = CARD_DEFS[cardId];
+      const fly = document.createElement('div');
+      fly.className = `flying-card card-cat-${def.category}`;
+      fly.innerHTML = `
+        <div class="card-accent-stripe"></div>
+        <div class="flex items-center gap-1.5 mt-0.5">
+          <span style="color:var(--card-main);">${getCardIconSvg(def.icon, 12)}</span>
+          <span class="text-[11.5px] font-bold text-[#182920] truncate">${def.shortTitle}</span>
+        </div>
+        <div class="font-mono text-[9.5px] text-[#6d8076] mt-1">${def.enTitle}</div>
+      `;
+      document.body.appendChild(fly);
+
+      const startTime = performance.now();
+      const arcHeight = Math.min(110, Math.max(58, Math.hypot(ex - sx, ey - sy) * 0.34));
+
+      function step(now) {
+        const rawT = Math.min(1, (now - startTime) / duration);
+        // Smooth ease-out cubic
+        const ease = 1 - Math.pow(1 - rawT, 3);
+        const cx = sx + (ex - sx) * ease;
+        // Parabolic lift: 4 * t * (1 - t)
+        const lift = 4 * rawT * (1 - rawT) * arcHeight;
+        const cy = sy + (ey - sy) * ease - lift;
+
+        // Scale springs from 0.42 to 1.04 then lands at 1.0
+        const scale = rawT < 0.75
+          ? 0.42 + (rawT / 0.75) * 0.64
+          : 1.06 - ((rawT - 0.75) / 0.25) * 0.06;
+        const spin = (1 - ease) * -18 + targetRot * ease;
+
+        fly.style.transform = `translate3d(${(cx - 68).toFixed(1)}px, ${(cy - 28).toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotate(${spin.toFixed(1)}deg)`;
+
+        if (rawT < 1) {
+          requestAnimationFrame(step);
+        } else {
+          fly.remove();
+          if (onComplete) onComplete();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    // Spring-back or smooth flight between two screen points
+    function animateDirectFlight(cardId, sx, sy, ex, ey, duration, onComplete) {
+      const def = CARD_DEFS[cardId];
+      const fly = document.createElement('div');
+      fly.className = `flying-card card-cat-${def.category}`;
+      fly.innerHTML = `
+        <div class="card-accent-stripe"></div>
+        <div class="flex items-center gap-1.5 mt-0.5">
+          <span style="color:var(--card-main);">${getCardIconSvg(def.icon, 12)}</span>
+          <span class="text-[11.5px] font-bold text-[#182920] truncate">${def.shortTitle}</span>
+        </div>
+        <div class="font-mono text-[9.5px] text-[#6d8076] mt-1">${def.enTitle}</div>
+      `;
+      fly.style.transform = `translate3d(${(sx - 68).toFixed(1)}px, ${(sy - 28).toFixed(1)}px, 0) scale(1.03)`;
+      document.body.appendChild(fly);
+
+      // Force layout before CSS spring transition
+      void fly.offsetWidth;
+      fly.style.transition = `transform ${duration}ms cubic-bezier(0.34, 1.38, 0.64, 1)`;
+      fly.style.transform = `translate3d(${(ex - 68).toFixed(1)}px, ${(ey - 28).toFixed(1)}px, 0) scale(0.96)`;
+
+      setTimeout(() => {
+        fly.remove();
+        if (onComplete) onComplete();
+      }, duration + 15);
+    }
+
+    function spawnParticles(x, y, color, count = 8) {
+      for (let i = 0; i < count; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'spark-dot';
+        dot.style.background = color;
+        dot.style.left = x + 'px';
+        dot.style.top = y + 'px';
+        document.body.appendChild(dot);
+
+        const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.5 - 0.25);
+        const dist = 24 + Math.random() * 34;
+        const dx = Math.cos(angle) * dist;
+        const dy = Math.sin(angle) * dist - 10;
+
+        dot.animate([
+          { transform: 'translate(-50%, -50%) scale(1)', opacity: 0.95 },
+          { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(0.2)`, opacity: 0 }
+        ], {
+          duration: 420 + Math.random() * 140,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+        }).onfinish = () => dot.remove();
+      }
+    }
+
+    /* ============================================================
+       11. SMART ROPE POSITIONING & QUICK HANG
+       ============================================================ */
+    function resolveNonOverlappingT(desiredT, ignoreUid = null) {
+      let t = Math.max(0.09, Math.min(0.91, desiredT));
+      const minGap = 0.165;
+      const others = state.ropeCards.filter(c => c.uid !== ignoreUid).map(c => c.t).sort((a, b) => a - b);
+
+      // Try up to 10 gentle nudges to avoid direct overlap
+      for (let pass = 0; pass < 10; pass++) {
+        let collision = false;
+        for (const ot of others) {
+          const diff = t - ot;
+          if (Math.abs(diff) < minGap) {
+            collision = true;
+            const pushDir = diff >= 0 ? 1 : -1;
+            t = ot + pushDir * minGap;
+            if (t > 0.91) t = ot - minGap;
+            if (t < 0.09) t = ot + minGap;
+          }
+        }
+        if (!collision) break;
+      }
+      return Math.max(0.09, Math.min(0.91, t));
+    }
+
+    function pickNiceEmptyRopeT() {
+      const candidates = [0.22, 0.42, 0.62, 0.80, 0.32, 0.52, 0.72, 0.14, 0.88];
+      for (const c of candidates) {
+        const farEnough = state.ropeCards.every(rc => Math.abs(rc.t - c) >= 0.15);
+        if (farEnough) return c;
+      }
+      return resolveNonOverlappingT(0.5);
+    }
+
+    function quickHangGroundCard(uid) {
+      const idx = state.groundCards.findIndex(c => c.uid === uid);
+      if (idx === -1) return;
+      const gc = state.groundCards[idx];
+      const el = document.getElementById('ground-' + uid);
+      const rect = el ? el.getBoundingClientRect() : null;
+      const startX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+      const startY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+
+      // Remove from ground
+      state.groundCards.splice(idx, 1);
+      renderGroundCards();
+
+      const targetT = pickNiceEmptyRopeT();
+      const ropeRect = document.getElementById('rope-wrapper').getBoundingClientRect();
+      const pt = getRopePoint(targetT);
+      const endX = ropeRect.left + pt.x;
+      const endY = ropeRect.top + pt.y + 26;
+
+      sfx.pickUp();
+      animateParabolicFlight(gc.cardId, startX, startY, endX, endY, 0, 380, () => {
+        state.ropeCards.push({
+          uid: gc.uid,
+          cardId: gc.cardId,
+          t: targetT,
+          sway: 9,
+          swayVel: 0
+        });
+        sfx.ropeClip();
+        twangRope(10);
+        markMilestone('hang');
+        renderHungCards();
+        renderNodes();
+      });
+    }
+
+    /* ============================================================
+       12. UNIFIED POINTER DRAG & DROP (ROPE + GROUND + NODES)
+       ============================================================ */
+    function startCardPointerInteraction(e, uid, sourceType) {
+      if (e.button !== 0 || !state.cardMode) return;
+      if (state.pendingTrade) {
+        cancelTradePopover();
+      }
+      e.stopPropagation();
+
+      const cardObj = sourceType === 'rope'
+        ? state.ropeCards.find(c => c.uid === uid)
+        : state.groundCards.find(c => c.uid === uid);
+      if (!cardObj) return;
+
+      const sourceEl = document.getElementById((sourceType === 'rope' ? 'hung-' : 'ground-') + uid);
+      const rect = sourceEl ? sourceEl.getBoundingClientRect() : { left: e.clientX, top: e.clientY, width: 122, height: 58 };
+
+      state.drag = {
+        uid,
+        cardId: cardObj.cardId,
+        sourceType,
+        originT: sourceType === 'rope' ? cardObj.t : null,
+        originCenterX: rect.left + rect.width / 2,
+        originCenterY: rect.top + rect.height / 2,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        curX: e.clientX,
+        curY: e.clientY,
+        isDragging: false,
+        hoveredNodeId: null,
+        ropeDropT: null
+      };
+
+      window.addEventListener('pointermove', onCardPointerMove);
+      window.addEventListener('pointerup', onCardPointerUp);
+    }
+
+    function onCardPointerMove(e) {
+      const d = state.drag;
+      if (!d) return;
+
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+
+      if (!d.isDragging) {
+        if (Math.hypot(dx, dy) < 6) return;
+        // Enter active drag mode!
+        d.isDragging = true;
+        hideRopeHoverPreview();
+        sfx.pickUp();
+
+        const sourceEl = document.getElementById((d.sourceType === 'rope' ? 'hung-' : 'ground-') + d.uid);
+        if (sourceEl) sourceEl.classList.add('is-dragging-source');
+
+        if (d.sourceType === 'rope') {
+          twangRope(-6);
+        }
+
+        // Show floating ghost card
+        const def = CARD_DEFS[d.cardId];
+        const ghost = document.getElementById('drag-ghost');
+        ghost.className = `card-cat-${def.category}`;
+        ghost.innerHTML = `
+          <div class="card-accent-stripe"></div>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span class="w-5 h-5 rounded-md flex items-center justify-center shrink-0" style="background:var(--card-bg); color:var(--card-main);">
+              ${getCardIconSvg(def.icon, 12)}
+            </span>
+            <div class="min-w-0">
+              <div class="text-[12px] font-bold text-[#172820] truncate">${def.shortTitle}</div>
+              <div class="font-mono text-[9.5px] text-[#6d8075] truncate">${def.enTitle}</div>
+            </div>
+          </div>
+        `;
+        ghost.style.display = 'block';
+
+        // Telegraph eligible trading nodes immediately!
+        highlightEligibleNodes(d.cardId);
+      }
+
+      // Smooth ghost tracking with velocity-based natural tilt
+      const vx = e.clientX - d.lastX;
+      d.lastX = e.clientX;
+      d.curX = e.clientX;
+      d.curY = e.clientY;
+      const tilt = Math.max(-13, Math.min(13, vx * 0.65));
+      const ghost = document.getElementById('drag-ghost');
+      ghost.style.transform = `translate3d(${(e.clientX - 71).toFixed(1)}px, ${(e.clientY - 30).toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg) scale(1.04)`;
+
+      // Check 1: Proximity to Hanging Rope
+      const ropeRect = document.getElementById('rope-wrapper').getBoundingClientRect();
+      const nearRopeX = e.clientX >= ropeRect.left - 24 && e.clientX <= ropeRect.right + 24;
+      const nearRopeY = e.clientY >= ropeRect.top - 10 && e.clientY <= ropeRect.top + 132;
+      const emptyHint = document.getElementById('rope-empty-hint');
+
+      if (nearRopeX && nearRopeY) {
+        const rawT = (e.clientX - (ropeRect.left + ropePhysics.pinInset)) / (ropePhysics.width - ropePhysics.pinInset * 2);
+        d.ropeDropT = Math.max(0.08, Math.min(0.92, rawT));
+        ropePhysics.magneticT = d.ropeDropT;
+        ropePhysics.magneticPull = 8;
+        if (emptyHint) emptyHint.classList.add('is-magnetic');
+      } else {
+        d.ropeDropT = null;
+        ropePhysics.magneticT = null;
+        ropePhysics.magneticPull = 0;
+        if (emptyHint) emptyHint.classList.remove('is-magnetic');
+      }
+
+      // Check 2: Hovering over any main flow node (screen-space hit test works at any zoom/pan!)
+      let matchedNodeId = null;
+      NODES.forEach(node => {
+        if (node.kind !== 'main') return;
+        const el = document.getElementById('node-' + node.id);
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const hit = e.clientX >= r.left - 10 && e.clientX <= r.right + 10 && e.clientY >= r.top - 14 && e.clientY <= r.bottom + 10;
+        if (hit) matchedNodeId = node.id;
+      });
+
+      if (d.hoveredNodeId !== matchedNodeId) {
+        if (d.hoveredNodeId) {
+          const prevEl = document.getElementById('node-' + d.hoveredNodeId);
+          if (prevEl) prevEl.classList.remove('trade-hover');
+        }
+        d.hoveredNodeId = matchedNodeId;
+        if (matchedNodeId) {
+          const rule = findTradeRule(matchedNodeId, d.cardId);
+          if (rule) {
+            const nextEl = document.getElementById('node-' + matchedNodeId);
+            if (nextEl) nextEl.classList.add('trade-hover');
+          }
+        }
+      }
+    }
+
+    function onCardPointerUp(e) {
+      window.removeEventListener('pointermove', onCardPointerMove);
+      window.removeEventListener('pointerup', onCardPointerUp);
+
+      const d = state.drag;
+      if (!d) return;
+      state.drag = null;
+
+      // Clear rope magnetic state & ghost
+      ropePhysics.magneticT = null;
+      ropePhysics.magneticPull = 0;
+      const emptyHint = document.getElementById('rope-empty-hint');
+      if (emptyHint) emptyHint.classList.remove('is-magnetic');
+      document.getElementById('drag-ghost').style.display = 'none';
+      clearEligibleNodes();
+
+      // Case A: Click (pointer moved < 6px) -> Open Card Reader!
+      if (!d.isDragging) {
+        openCardReader(d.cardId);
+        return;
+      }
+
+      // Case B: Dropped onto the Rope -> Hang or reposition!
+      if (d.ropeDropT !== null) {
+        const finalT = resolveNonOverlappingT(d.ropeDropT, d.uid);
+        if (d.sourceType === 'rope') {
+          const rc = state.ropeCards.find(c => c.uid === d.uid);
+          if (rc) {
+            rc.t = finalT;
+            rc.sway = (d.curX > d.originCenterX ? -10 : 10);
+            rc.swayVel = 0;
+          }
+        } else {
+          // Move from ground onto rope
+          const gIdx = state.groundCards.findIndex(c => c.uid === d.uid);
+          if (gIdx !== -1) state.groundCards.splice(gIdx, 1);
+          state.ropeCards.push({
+            uid: d.uid,
+            cardId: d.cardId,
+            t: finalT,
+            sway: 11,
+            swayVel: 0
+          });
+        }
+        sfx.ropeClip();
+        twangRope(11);
+        markMilestone('hang');
+        renderGroundCards();
+        renderHungCards();
+        renderNodes();
+        return;
+      }
+
+      // Case C: Dropped onto a Node
+      if (d.hoveredNodeId) {
+        const rule = findTradeRule(d.hoveredNodeId, d.cardId);
+        if (rule) {
+          // Valid trade! Keep source visually hidden while Trade Popover is open
+          openTradePopover(d, d.hoveredNodeId, rule);
+          return;
+        } else {
+          // Invalid node drop -> Shake node, helpful message, spring back!
+          const targetNode = getNodeById(d.hoveredNodeId);
+          triggerNodeShake(d.hoveredNodeId);
+          sfx.snapBack();
+          if (targetNode && targetNode.trades && targetNode.trades.length > 0) {
+            const neededNames = targetNode.trades.map(t => `「${CARD_DEFS[t.accepts].shortTitle}」`).join('或');
+            showToast(`「${targetNode.title.replace(/^\d+\.\s*/, '')}」需要的是${neededNames}`);
+          } else if (targetNode && targetNode.emitCardId) {
+            showToast(`「${targetNode.title.replace(/^\d+\.\s*/, '')}」是入口发卡节点，不接收道具`);
+          }
+          snapCardBackToOrigin(d);
+          return;
+        }
+      }
+
+      // Case D: Dropped on empty canvas -> Spring back smoothly to original hang/ground spot!
+      sfx.snapBack();
+      snapCardBackToOrigin(d);
+    }
+
+    function snapCardBackToOrigin(d) {
+      const sourceEl = document.getElementById((d.sourceType === 'rope' ? 'hung-' : 'ground-') + d.uid);
+      if (sourceEl) sourceEl.classList.add('is-dragging-source');
+
+      animateDirectFlight(d.cardId, d.curX, d.curY, d.originCenterX, d.originCenterY, 340, () => {
+        if (sourceEl) sourceEl.classList.remove('is-dragging-source');
+        if (d.sourceType === 'rope') {
+          const rc = state.ropeCards.find(c => c.uid === d.uid);
+          if (rc) rc.swayVel += 7;
+          twangRope(5);
+        }
+      });
+    }
+
+    /* ============================================================
+       13. TRADE TELEGRAPHING & CONFIRMATION POPOVER (换卡)
+       ============================================================ */
+    function findTradeRule(nodeId, cardId) {
+      const node = getNodeById(nodeId);
+      if (!node || !node.trades) return null;
+      return node.trades.find(t => t.accepts === cardId) || null;
+    }
+
+    function highlightEligibleNodes(cardId) {
+      NODES.forEach(node => {
+        if (node.kind !== 'main') return;
+        const rule = findTradeRule(node.id, cardId);
+        if (!rule) return;
+
+        const el = document.getElementById('node-' + node.id);
+        const beacon = document.getElementById('beacon-' + node.id);
+        if (!el || !beacon) return;
+
+        el.classList.add('trade-eligible');
+        beacon.className = 'trade-beacon';
+
+        if (rule.mode === 'keep') {
+          beacon.classList.add('kind-keep');
+          beacon.innerHTML = `
+            <span class="beacon-icon-eye">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </span>
+            <span>出示 · 保留原卡</span>
+          `;
+        } else if (rule.outputs.length === 0) {
+          beacon.classList.add('kind-sink');
+          beacon.innerHTML = `
+            <span class="beacon-icon-bob">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+            </span>
+            <span>归档接收</span>
+          `;
+        } else if (rule.outputs.length > 1) {
+          beacon.innerHTML = `
+            <span class="beacon-icon-spin">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+            </span>
+            <span>换取 ${rule.outputs.length} 张卡</span>
+          `;
+        } else {
+          beacon.innerHTML = `
+            <span class="beacon-icon-spin">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+            </span>
+            <span>可交易</span>
+          `;
+        }
+      });
+    }
+
+    function clearEligibleNodes() {
+      NODES.forEach(node => {
+        const el = document.getElementById('node-' + node.id);
+        if (el) {
+          el.classList.remove('trade-eligible', 'trade-hover');
+        }
+      });
+    }
+
+    function buildMiniTradeCardHtml(cardId, clickable = true) {
+      const def = CARD_DEFS[cardId];
+      const cat = CATEGORY_META[def.category];
+      return `
+        <div
+          class="card-cat-${def.category} rounded-xl border p-2 bg-white shadow-xs transition ${clickable ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md' : ''}"
+          style="border-color:${cat.border};"
+          ${clickable ? `onclick="openCardReader('${cardId}')"` : ''}
+          title="点击预览卡片内容"
+        >
+          <div class="flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md flex items-center justify-center shrink-0" style="background:${cat.badgeBg}; color:${cat.dot};">
+              ${getCardIconSvg(def.icon, 11)}
+            </span>
+            <div class="min-w-0">
+              <div class="text-[11.5px] font-bold text-[#182920] truncate leading-tight">${def.shortTitle}</div>
+              <div class="font-mono text-[9.5px] text-[#72857b] truncate">${def.enTitle}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openTradePopover(dragMeta, nodeId, rule) {
+      const node = getNodeById(nodeId);
+      if (!node) return;
+
+      state.pendingTrade = {
+        dragMeta,
+        nodeId,
+        rule
+      };
+
+      // Highlight the node while confirming
+      selectNode(nodeId, false);
+      const nodeEl = document.getElementById('node-' + nodeId);
+      if (nodeEl) nodeEl.classList.add('trade-hover');
+
+      const pop = document.getElementById('trade-popover');
+      const isKeep = rule.mode === 'keep';
+      const isSink = rule.outputs.length === 0;
+
+      const leftTitle = isKeep ? '出示 · 保留原卡' : '交出卡片';
+      const leftHint = isKeep
+        ? `<span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#fef5e2] text-[#8d5c0b] border border-[#ebd093]">保留原卡 · 不会消失</span>`
+        : `<span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#f1f5f3] text-[#5c7065]">交易后消耗此卡</span>`;
+
+      let rightContent = '';
+      if (isSink) {
+        rightContent = `
+          <div class="rounded-xl border border-dashed border-[#bfd2c7] bg-[#f4faf7] p-2.5 text-center">
+            <div class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#e2f2ea] text-[#245c43] mb-1">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <div class="text-[11.5px] font-semibold text-[#1f513b]">仅接收 · 无新卡</div>
+            <div class="text-[10px] text-[#687e72] mt-0.5">${rule.archiveLabel}</div>
+          </div>
+        `;
+      } else {
+        rightContent = `<div class="flex flex-col gap-1.5">${rule.outputs.map(cid => buildMiniTradeCardHtml(cid, true)).join('')}</div>`;
+      }
+
+      pop.innerHTML = `
+        <div class="px-4 py-3 bg-[#f6faf8] border-b border-[#e5eee9] flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-[10.5px] font-semibold text-[#6a7f74]">${node.stepTag}</div>
+            <div class="text-[13.5px] font-bold text-[#172820] truncate">${node.title}</div>
+          </div>
+          <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isKeep ? 'bg-[#fef4db] text-[#8d5a08] border border-[#ebd093]' : 'bg-[#e3f1ea] text-[#21593f] border border-[#b5d6c5]'}">
+            ${rule.typeBadge}
+          </span>
+        </div>
+
+        <div class="p-4">
+          <div class="grid grid-cols-[1fr_28px_1fr] items-center gap-2">
+            <!-- Left: Offered / Shown card -->
+            <div>
+              <div class="text-[11px] font-semibold text-[#64786d] mb-1.5">${leftTitle}</div>
+              ${buildMiniTradeCardHtml(dragMeta.cardId, true)}
+              ${leftHint}
+            </div>
+
+            <!-- Center animated arrow -->
+            <div class="flex flex-col items-center justify-center text-[#245c43] pt-4">
+              <div class="w-7 h-7 rounded-full bg-[#e8f4ee] flex items-center justify-center trade-arrow-anim">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  ${isKeep
+                    ? '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'
+                    : '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'}
+                </svg>
+              </div>
+            </div>
+
+            <!-- Right: Output card(s) or Receive-only -->
+            <div>
+              <div class="text-[11px] font-semibold text-[#64786d] mb-1.5">${isSink ? '节点动作' : `将获得 (${rule.outputs.length} 张)`}</div>
+              ${rightContent}
+            </div>
+          </div>
+
+          <p class="mt-3.5 px-3 py-2 rounded-xl bg-[#f7faf8] border border-[#e8f0ec] text-[12px] leading-relaxed text-[#3b5045]">
+            ${rule.caption}
+          </p>
+        </div>
+
+        <div class="px-4 py-2.5 bg-[#fafcfb] border-t border-[#ebf1ee] flex items-center justify-between gap-2">
+          <span class="text-[11px] text-[#83968c]">点击小卡可先读详情</span>
+          <div class="flex items-center gap-2">
+            <button onclick="cancelTradePopover()" class="px-3.5 py-1.5 rounded-xl border border-[#d4dfd9] bg-white hover:bg-[#f2f6f4] text-[12.5px] font-medium text-[#42574c] transition">
+              取消
+            </button>
+            <button onclick="confirmTradePopover()" class="px-4 py-1.5 rounded-xl bg-[#245c43] hover:bg-[#1c4b36] text-white text-[12.5px] font-semibold shadow-sm transition active:scale-95">
+              ${isSink ? '确认归档' : (isKeep ? '确认出示' : '确认交易')}
+            </button>
+          </div>
+        </div>
+      `;
+
+      positionTradePopover();
+      pop.classList.add('is-open');
+    }
+
+    function positionTradePopover() {
+      if (!state.pendingTrade) return;
+      const pop = document.getElementById('trade-popover');
+      const nodeEl = document.getElementById('node-' + state.pendingTrade.nodeId);
+      if (!nodeEl) return;
+
+      const nr = nodeEl.getBoundingClientRect();
+      const popW = Math.min(376, window.innerWidth - 24);
+      const popH = 290;
+      const margin = 14;
+
+      // Prefer right side of node; if overflows right, try left; otherwise below/above
+      let left = nr.right + 16;
+      let top = nr.top + nr.height / 2 - popH / 2;
+
+      if (left + popW > window.innerWidth - margin) {
+        left = nr.left - popW - 16;
+      }
+      if (left < margin) {
+        left = Math.max(margin, Math.min(window.innerWidth - popW - margin, nr.left + nr.width / 2 - popW / 2));
+        top = nr.bottom + 14;
+      }
+      if (top + popH > window.innerHeight - 66) {
+        top = window.innerHeight - popH - 66;
+      }
+      if (top < 64) {
+        top = 64;
+      }
+
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+    }
+
+    function cancelTradePopover() {
+      if (!state.pendingTrade) return;
+      const { dragMeta, nodeId } = state.pendingTrade;
+      state.pendingTrade = null;
+
+      document.getElementById('trade-popover').classList.remove('is-open');
+      const nodeEl = document.getElementById('node-' + nodeId);
+      if (nodeEl) nodeEl.classList.remove('trade-hover');
+
+      sfx.snapBack();
+      snapCardBackToOrigin(dragMeta);
+    }
+
+    function confirmTradePopover() {
+      if (!state.pendingTrade) return;
+      const { dragMeta, nodeId, rule } = state.pendingTrade;
+      state.pendingTrade = null;
+
+      document.getElementById('trade-popover').classList.remove('is-open');
+      const nodeEl = document.getElementById('node-' + nodeId);
+      if (nodeEl) nodeEl.classList.remove('trade-hover');
+
+      sfx.tradeSuccess();
+      markMilestone('trade');
+
+      // Unlock downstream edges
+      if (nodeId === 'n2') {
+        state.activeEdges.add('e_n1_n2');
+        state.activeEdges.add('e_n2_n3');
+      } else if (nodeId === 'n3') {
+        state.activeEdges.add('e_n1_n3');
+        state.activeEdges.add('e_n3_n4');
+      } else if (nodeId === 'n4') {
+        state.activeEdges.add('e_n4_n5');
+      }
+      renderEdges();
+
+      // Handle offered card: Consume vs Keep
+      if (rule.mode === 'consume') {
+        if (dragMeta.sourceType === 'rope') {
+          state.ropeCards = state.ropeCards.filter(c => c.uid !== dragMeta.uid);
+          twangRope(-8);
+        } else {
+          state.groundCards = state.groundCards.filter(c => c.uid !== dragMeta.uid);
+        }
+        renderHungCards();
+        renderGroundCards();
+      } else {
+        // Show & Keep: fly the kept card gently right back to its rope/ground spot!
+        const nRect = nodeEl ? nodeEl.getBoundingClientRect() : { left: dragMeta.curX, top: dragMeta.curY, width: 0, height: 0 };
+        const fromX = nRect.left + nRect.width / 2;
+        const fromY = nRect.top + nRect.height / 2;
+        const sourceEl = document.getElementById((dragMeta.sourceType === 'rope' ? 'hung-' : 'ground-') + dragMeta.uid);
+        animateDirectFlight(dragMeta.cardId, fromX, fromY, dragMeta.originCenterX, dragMeta.originCenterY, 360, () => {
+          if (sourceEl) sourceEl.classList.remove('is-dragging-source');
+          if (dragMeta.sourceType === 'rope') twangRope(6);
+        });
+      }
+
+      // Handle outputs vs Receive-only archive
+      if (rule.outputs.length > 0) {
+        emitCardsFromNode(nodeId, rule.outputs);
+        if (rule.mode === 'keep') {
+          showToast('凭证已签发，原「原始请求体」已为你保留！');
+        } else if (rule.outputs.length > 1) {
+          showToast('规范化完成！已同时吐出「标准化答案行」与「未知字段告警」');
+        } else {
+          showToast(`交易完成！获得「${CARD_DEFS[rule.outputs[0]].title}」`);
+        }
+      } else {
+        // Receive-only sink node 05
+        triggerNodeSquish(nodeId);
+        const def = CARD_DEFS[dragMeta.cardId];
+        if (!state.archivedAtSink.some(a => a.cardId === dragMeta.cardId)) {
+          state.archivedAtSink.push({
+            cardId: dragMeta.cardId,
+            label: rule.archiveLabel,
+            category: def.category
+          });
+        }
+        const nRect = nodeEl ? nodeEl.getBoundingClientRect() : { left: 600, top: 340, width: 200, height: 80 };
+        spawnParticles(nRect.left + nRect.width / 2, nRect.top + nRect.height / 2, CATEGORY_META[def.category].dot, 12);
+        renderNodes();
+        showToast(rule.sideEffectToast || '归档完成！');
+      }
+    }
+
+    /* ============================================================
+       14. CARD READER MODAL & BUILT-IN MARKDOWN + SYNTAX HIGHLIGHTER
+       ============================================================ */
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function highlightCode(code, lang) {
+      const l = (lang || '').toLowerCase();
+      // Tokenize cleanly using single-pass regex per language so inserted HTML spans never get re-matched
+      const escaped = escapeHtml(code);
+
+      if (l === 'json') {
+        return escaped.replace(
+          /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?)/g,
+          match => {
+            if (/^"/.test(match)) {
+              if (/:$/.test(match)) {
+                return `<span class="tok-key">${match.slice(0, -1)}</span><span class="tok-op">:</span>`;
+              }
+              return `<span class="tok-str">${match}</span>`;
+            }
+            if (/true|false|null/.test(match)) return `<span class="tok-bool">${match}</span>`;
+            return `<span class="tok-num">${match}</span>`;
+          }
+        );
+      }
+
+      if (l === 'python' || l === 'py') {
+        return escaped.replace(
+          /(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:def|return|if|else|elif|not|is|in|and|or|raise|None|True|False|async|await|with|as|from|import)\b|\b\d+(?:\.\d+)?\b)/g,
+          match => {
+            if (match.startsWith('#')) return `<span class="tok-com">${match}</span>`;
+            if (match.startsWith('"') || match.startsWith("'")) return `<span class="tok-str">${match}</span>`;
+            if (/^(None|True|False)$/.test(match)) return `<span class="tok-bool">${match}</span>`;
+            if (/^\d/.test(match)) return `<span class="tok-num">${match}</span>`;
+            return `<span class="tok-kw">${match}</span>`;
+          }
+        );
+      }
+
+      if (l === 'sql') {
+        return escaped.replace(
+          /(--[^\n]*|'(?:''|[^'])*'|\b(?:BEGIN|COMMIT|ROLLBACK|SELECT|FROM|WHERE|FOR|SHARE|INSERT|INTO|VALUES|RETURNING|AND|OR|AS|UPDATE|SET)\b|\b\d+(?:\.\d+)?\b)/gi,
+          match => {
+            if (match.startsWith('--')) return `<span class="tok-com">${match}</span>`;
+            if (match.startsWith("'")) return `<span class="tok-str">${match}</span>`;
+            if (/^\d/.test(match)) return `<span class="tok-num">${match}</span>`;
+            return `<span class="tok-kw">${match}</span>`;
+          }
+        );
+      }
+
+      if (l === 'http') {
+        return escaped.split('\n').map((line, i) => {
+          if (i === 0) {
+            return line.replace(/^(GET|POST|PUT|PATCH|DELETE)(\s+)(\S+)(\s+)(HTTP\/\S+)/,
+              '<span class="tok-kw">$1</span>$2<span class="tok-str">$3</span>$4<span class="tok-com">$5</span>');
+          }
+          return line.replace(/^([A-Za-z-]+)(:\s*)(.*)$/,
+            '<span class="tok-key">$1</span><span class="tok-op">$2</span><span class="tok-str">$3</span>');
+        }).join('\n');
+      }
+
+      return escaped;
+    }
+
+    let codeBlockRegistry = [];
+
+    function renderMarkdownToHtml(md) {
+      codeBlockRegistry = [];
+      const lines = md.split('\n');
+      let out = '';
+      let inCode = false;
+      let codeLang = '';
+      let codeLines = [];
+      let inList = false;
+
+      function formatInline(text) {
+        let s = escapeHtml(text);
+        s = s.replace(/`([^`]+)`/g, '<code class="inline-code font-mono">$1</code>');
+        s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-[#15251d]">$1</strong>');
+        return s;
+      }
+
+      function flushList() {
+        if (inList) {
+          out += '</ul>';
+          inList = false;
+        }
+      }
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        if (line.trim().startsWith('```')) {
+          if (!inCode) {
+            flushList();
+            inCode = true;
+            codeLang = line.trim().slice(3).trim() || 'text';
+            codeLines = [];
+          } else {
+            const rawCode = codeLines.join('\n');
+            const blockIdx = codeBlockRegistry.length;
+            codeBlockRegistry.push(rawCode);
+            const highlighted = highlightCode(rawCode, codeLang);
+            out += `
+              <div class="md-code-wrap">
+                <div class="md-code-header">
+                  <span class="font-mono uppercase tracking-wider text-[10.5px]">${escapeHtml(codeLang)}</span>
+                  <button onclick="copyCodeBlock(${blockIdx}, this)" class="px-2 py-0.5 rounded bg-[#2a3c34] hover:bg-[#354c42] text-[#d6e7de] text-[10.5px] transition cursor-pointer">复制代码</button>
+                </div>
+                <pre class="md-code-pre font-mono"><code>${highlighted}</code></pre>
+              </div>
+            `;
+            inCode = false;
+          }
+          continue;
+        }
+
+        if (inCode) {
+          codeLines.push(line);
+          continue;
+        }
+
+        if (line.trim() === '') {
+          flushList();
+          continue;
+        }
+
+        if (line.startsWith('## ')) {
+          flushList();
+          out += `<h2>${formatInline(line.slice(3))}</h2>`;
+        } else if (line.startsWith('### ')) {
+          flushList();
+          out += `<h3>${formatInline(line.slice(4))}</h3>`;
+        } else if (line.startsWith('> ')) {
+          flushList();
+          out += `<blockquote>${formatInline(line.slice(2))}</blockquote>`;
+        } else if (line.startsWith('- ')) {
+          if (!inList) {
+            out += '<ul>';
+            inList = true;
+          }
+          out += `<li>${formatInline(line.slice(2))}</li>`;
+        } else {
+          flushList();
+          out += `<p>${formatInline(line)}</p>`;
+        }
+      }
+
+      flushList();
+      return out;
+    }
+
+    function openCardReader(cardId) {
+      const def = CARD_DEFS[cardId];
+      if (!def) return;
+      const cat = CATEGORY_META[def.category];
+
+      hideRopeHoverPreview();
+      state.readingCardId = cardId;
+      markMilestone('read');
+      sfx.pickUp();
+
+      const modal = document.getElementById('reader-modal');
+      modal.className = `card-cat-${def.category}`;
+      modal.style.borderColor = cat.border;
+
+      const header = document.getElementById('reader-header');
+      header.style.background = cat.headerBg;
+      header.style.borderColor = '#e3ece7';
+
+      const badge = document.getElementById('reader-cat-badge');
+      badge.style.background = cat.badgeBg;
+      badge.style.color = cat.badgeInk;
+      badge.style.border = `1px solid ${cat.border}`;
+      badge.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${cat.dot};"></span>${cat.label}`;
+
+      document.getElementById('reader-type-code').textContent = def.enTitle;
+      document.getElementById('reader-title').textContent = def.title;
+
+      const chips = [
+        `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/85 border border-[#dce6e0] text-[11px] text-[#4e6358]">来源：${def.originLabel}</span>`,
+        ...def.usableAt.map(u => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/85 border border-[#dce6e0] text-[11px] text-[#245c43] font-medium">可用于：${u}</span>`)
+      ];
+      document.getElementById('reader-meta-chips').innerHTML = chips.join('');
+
+      document.getElementById('reader-content').innerHTML = renderMarkdownToHtml(def.markdown);
+      document.getElementById('copy-md-label').textContent = '复制 Markdown';
+
+      document.getElementById('reader-backdrop').classList.add('is-open');
+    }
+
+    function closeCardReader() {
+      state.readingCardId = null;
+      document.getElementById('reader-backdrop').classList.remove('is-open');
+    }
+
+    function onReaderBackdropClick(e) {
+      if (e.target.id === 'reader-backdrop') {
+        closeCardReader();
+      }
+    }
+
+    function copyTextReliable(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function copyCurrentCardMarkdown() {
+      if (!state.readingCardId) return;
+      const def = CARD_DEFS[state.readingCardId];
+      if (!def) return;
+      copyTextReliable(def.markdown);
+      const label = document.getElementById('copy-md-label');
+      label.textContent = '已复制 ✓';
+      showToast('已复制整张卡片的 Markdown 原文');
+      setTimeout(() => {
+        if (label) label.textContent = '复制 Markdown';
+      }, 1600);
+    }
+
+    function copyCodeBlock(idx, btn) {
+      const code = codeBlockRegistry[idx];
+      if (code === undefined) return;
+      copyTextReliable(code);
+      const prev = btn.textContent;
+      btn.textContent = '已复制 ✓';
+      setTimeout(() => { btn.textContent = prev; }, 1400);
+    }
+
+    function copyShareLink() {
+      copyTextReliable(window.location.href || 'https://huiwei.app/flow/form-submit');
+      showToast('已复制当前闭环阅读链接');
+    }
+
+    /* ============================================================
+       15. NODE SELECTION, EXPLANATION DRAWER & BOTTOM BAR
+       ============================================================ */
+    function selectNode(nodeId, openIfDrawerVisible = false) {
+      const node = getNodeById(nodeId);
+      if (!node || node.kind !== 'main') return;
+      state.selectedNodeId = nodeId;
+      renderNodes();
+      updateBottomBar();
+      renderNodeDrawerContent();
+      if (openIfDrawerVisible && state.drawerOpen) {
+        document.getElementById('node-drawer').classList.add('is-open');
+      }
+    }
+
+    function updateBottomBar() {
+      const node = getNodeById(state.selectedNodeId) || getNodeById('n2');
+      if (!node) return;
+      document.getElementById('bar-prev').textContent = node.prevLabel || '入口';
+      document.getElementById('bar-next').textContent = node.nextLabel || '结束';
+      document.getElementById('btn-expand-explain').textContent = state.drawerOpen ? '收起讲解' : '展开讲解';
+    }
+
+    function renderNodeDrawerContent() {
+      const node = getNodeById(state.selectedNodeId) || getNodeById('n2');
+      if (!node) return;
+      document.getElementById('drawer-node-tag').textContent = `${node.stepTag} · ${node.roleTag}`;
+      document.getElementById('drawer-node-title').textContent = node.title;
+
+      const body = document.getElementById('drawer-body');
+      const highlighted = highlightCode(node.codeExcerpt || '', 'python');
+
+      let cardHintBlock = '';
+      if (state.cardMode) {
+        if (node.emitCardId) {
+          cardHintBlock = `<div class="mt-3 p-2.5 rounded-xl bg-[#eef7f2] border border-[#c8e1d4] text-[12px] text-[#21523b]"><strong>道具交互：</strong>点击节点上的「出卡」按钮即可挤出 <code>${CARD_DEFS[node.emitCardId].shortTitle}</code>。</div>`;
+        } else if (node.trades && node.trades.length > 0) {
+          const acceptsList = node.trades.map(t => `<code>${CARD_DEFS[t.accepts].shortTitle}</code>`).join(' / ');
+          cardHintBlock = `<div class="mt-3 p-2.5 rounded-xl bg-[#eef7f2] border border-[#c8e1d4] text-[12px] text-[#21523b]"><strong>道具交互：</strong>可将 ${acceptsList} 拖到本节点触发「${node.trades[0].typeBadge}」。</div>`;
+        }
+      }
+
+      body.innerHTML = `
+        <p class="mb-3 text-[#2a3f34]">${node.explanation}</p>
+        <div class="md-code-wrap !my-2">
+          <div class="md-code-header"><span class="font-mono text-[10px]">PYTHON</span><span>核心片段</span></div>
+          <pre class="md-code-pre font-mono !text-[11.5px]"><code>${highlighted}</code></pre>
+        </div>
+        ${cardHintBlock}
+      `;
+    }
+
+    function toggleNodeDrawer() {
+      state.drawerOpen = !state.drawerOpen;
+      renderNodeDrawerContent();
+      document.getElementById('node-drawer').classList.toggle('is-open', state.drawerOpen);
+      updateBottomBar();
+    }
+
+    function closeNodeDrawer() {
+      state.drawerOpen = false;
+      document.getElementById('node-drawer').classList.remove('is-open');
+      updateBottomBar();
+    }
+
+    /* ============================================================
+       16. CARD MODE TOGGLE, MILESTONES, TOOLBAR & RESET
+       ============================================================ */
+    function toggleCardMode() {
+      state.cardMode = !state.cardMode;
+      document.body.classList.toggle('card-mode-on', state.cardMode);
+      const btn = document.getElementById('btn-card-toggle');
+      btn.classList.toggle('is-active', state.cardMode);
+      document.getElementById('tip-card-toggle').textContent = state.cardMode
+        ? '关闭卡片（回归清爽画布）'
+        : '开启卡片（挂绳与道具交易）';
+
+      sfx.toggle(state.cardMode);
+
+      if (!state.cardMode) {
+        hideRopeHoverPreview();
+        if (state.pendingTrade) cancelTradePopover();
+        showToast('已关闭卡片模式 — 画布回到清爽纯阅读态');
+      } else {
+        twangRope(10);
+        showToast('已开启卡片模式 — 绳索与道具状态已恢复');
+      }
+      renderNodeDrawerContent();
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById('btn-sound-toggle');
+      btn.classList.toggle('is-active', state.soundEnabled);
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+      document.getElementById('tip-sound-toggle').textContent = state.soundEnabled ? '微音效：已开启' : '微音效：已静音';
+      if (state.soundEnabled) sfx.toggle(true);
+    }
+
+    function markMilestone(key) {
+      if (state.milestones[key]) return;
+      state.milestones[key] = true;
+      updateMilestonesUI();
+    }
+
+    function updateMilestonesUI() {
+      document.querySelectorAll('.ms-item').forEach(el => {
+        const key = el.dataset.ms;
+        const done = !!state.milestones[key];
+        const dot = el.querySelector('.ms-dot');
+        if (done) {
+          el.style.color = '#1e583e';
+          el.style.fontWeight = '600';
+          if (dot) dot.style.background = '#245c43';
+        } else {
+          el.style.color = '';
+          el.style.fontWeight = '';
+          if (dot) dot.style.background = '#c9d6cf';
+        }
+      });
+    }
+
+    function resetDemo() {
+      if (state.pendingTrade) cancelTradePopover();
+      closeCardReader();
+      hideRopeHoverPreview();
+
+      state.ropeCards = [];
+      state.groundCards = [];
+      state.archivedAtSink = [];
+      state.activeEdges = new Set(['e_n1_n2', 'e_n2_n3']);
+      state.milestones = { pick: false, hang: false, trade: false, read: false };
+      state.selectedNodeId = 'n2';
+
+      if (!state.cardMode) {
+        state.cardMode = true;
+        document.body.classList.add('card-mode-on');
+        document.getElementById('btn-card-toggle').classList.add('is-active');
+        document.getElementById('tip-card-toggle').textContent = '关闭卡片（回归清爽画布）';
+      }
+
+      twangRope(8);
+      sfx.toggle(true);
+      updateMilestonesUI();
+      renderEdges();
+      renderNodes();
+      renderHungCards();
+      renderGroundCards();
+      fitView(true);
+      showToast('已重置流程：点击 01 节点的「出卡」重新体验');
+    }
+
+    /* ============================================================
+       17. VIEWPORT PAN, ZOOM & FIT VIEW
+       ============================================================ */
+    function applyWorldTransform() {
+      const stage = document.getElementById('world-stage');
+      stage.style.transform = `translate3d(${state.panX.toFixed(1)}px, ${state.panY.toFixed(1)}px, 0) scale(${state.zoom.toFixed(3)})`;
+
+      // Move dot grid subtly with pan & zoom for tactile paper depth
+      const vp = document.getElementById('canvas-viewport');
+      const gridSize = 22 * state.zoom;
+      vp.style.backgroundSize = `${gridSize.toFixed(1)}px ${gridSize.toFixed(1)}px`;
+      vp.style.backgroundPosition = `${state.panX.toFixed(1)}px ${state.panY.toFixed(1)}px`;
+
+      document.getElementById('zoom-label').textContent = Math.round(state.zoom * 100) + '%';
+      updateMinimapViewport();
+      if (state.pendingTrade) positionTradePopover();
+    }
+
+    function worldToScreen(wx, wy) {
+      const vp = document.getElementById('canvas-viewport').getBoundingClientRect();
+      return {
+        x: vp.left + state.panX + wx * state.zoom,
+        y: vp.top + state.panY + wy * state.zoom
+      };
+    }
+
+    function fitView(animateToast = false) {
+      const vp = document.getElementById('canvas-viewport');
+      const w = vp.clientWidth;
+      const h = vp.clientHeight;
+
+      // Bounding box of graph nodes
+      const minX = 72;
+      const maxX = 1390;
+      const minY = 120;
+      const maxY = 585;
+      const graphW = maxX - minX;
+      const graphH = maxY - minY;
+
+      const padX = w < 640 ? 40 : 120;
+      const padTop = 148; // Leave generous breathing room under the hanging rope!
+      const padBottom = 88;
+
+      const scaleX = (w - padX * 2) / graphW;
+      const scaleY = (h - padTop - padBottom) / graphH;
+      const targetZoom = Math.max(0.52, Math.min(1.04, Math.min(scaleX, scaleY)));
+
+      state.zoom = targetZoom;
+      state.panX = (w - graphW * targetZoom) / 2 - minX * targetZoom;
+      state.panY = padTop + ((h - padTop - padBottom) - graphH * targetZoom) / 2 - minY * targetZoom;
+      applyWorldTransform();
+
+      if (animateToast) {
+        sfx.pickUp();
+      }
+    }
+
+    function zoomBy(delta) {
+      const vp = document.getElementById('canvas-viewport');
+      const cx = vp.clientWidth / 2;
+      const cy = vp.clientHeight / 2;
+      zoomAtPoint(state.zoom + delta, cx, cy);
+    }
+
+    function zoomAtPoint(nextZoom, cx, cy) {
+      const clamped = Math.max(0.45, Math.min(1.65, nextZoom));
+      const ratio = clamped / state.zoom;
+      state.panX = cx - (cx - state.panX) * ratio;
+      state.panY = cy - (cy - state.panY) * ratio;
+      state.zoom = clamped;
+      applyWorldTransform();
+    }
+
+    function setCanvasTool(tool) {
+      state.canvasTool = tool;
+      const vp = document.getElementById('canvas-viewport');
+      vp.classList.toggle('tool-select', tool === 'select');
+
+      const handBtn = document.getElementById('btn-tool-hand');
+      const selBtn = document.getElementById('btn-tool-select');
+      handBtn.classList.toggle('bg-[#e3f1ea]', tool === 'pan');
+      handBtn.classList.toggle('text-[#235c43]', tool === 'pan');
+      selBtn.classList.toggle('bg-[#e3f1ea]', tool === 'select');
+      selBtn.classList.toggle('text-[#235c43]', tool === 'select');
+    }
+
+    function toggleMinimap() {
+      state.minimapOpen = !state.minimapOpen;
+      const panel = document.getElementById('minimap-panel');
+      if (state.minimapOpen) {
+        panel.classList.remove('!hidden');
+      } else {
+        panel.classList.add('!hidden');
+      }
+    }
+
+    // Canvas Panning & Wheel Zoom
+    function initCanvasInteractions() {
+      const vp = document.getElementById('canvas-viewport');
+      let panSession = null;
+
+      vp.addEventListener('pointerdown', e => {
+        // Ignore if clicked inside a node, card, HUD button, or popover
+        if (e.target.closest('.flow-node, .ground-card, .hung-card, aside, button, #minimap-panel, #bottom-flow-bar, #trade-popover')) {
+          return;
+        }
+        if (e.button !== 0) return;
+
+        // Clicking blank space closes drawer or cancels trade popover
+        if (state.pendingTrade) {
+          cancelTradePopover();
+        }
+
+        panSession = {
+          startX: e.clientX,
+          startY: e.clientY,
+          originPanX: state.panX,
+          originPanY: state.panY,
+          moved: false
+        };
+
+        if (state.canvasTool === 'pan') {
+          vp.classList.add('is-panning');
+        }
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (!panSession) return;
+        const dx = e.clientX - panSession.startX;
+        const dy = e.clientY - panSession.startY;
+        if (Math.hypot(dx, dy) > 4) panSession.moved = true;
+
+        if (state.canvasTool === 'pan') {
+          state.panX = panSession.originPanX + dx;
+          state.panY = panSession.originPanY + dy;
+          applyWorldTransform();
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (!panSession) return;
+        const wasBlankClick = !panSession.moved;
+        panSession = null;
+        vp.classList.remove('is-panning');
+        if (wasBlankClick && state.drawerOpen) {
+          closeNodeDrawer();
+        }
+      });
+
+      // Smooth wheel zoom (or pan with trackpad)
+      vp.addEventListener('wheel', e => {
+        e.preventDefault();
+        const rect = vp.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) >= 40) {
+          const factor = e.deltaY < 0 ? 1.08 : 0.925;
+          zoomAtPoint(state.zoom * factor, mx, my);
+        } else {
+          state.panX -= e.deltaX;
+          state.panY -= e.deltaY;
+          applyWorldTransform();
+        }
+      }, { passive: false });
+
+      // ESC key closes reader / trade popover / drawer
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          if (state.readingCardId) {
+            closeCardReader();
+          } else if (state.pendingTrade) {
+            cancelTradePopover();
+          } else if (state.drawerOpen) {
+            closeNodeDrawer();
+          }
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        updateRopeGeometrySize();
+        updateMinimapViewport();
+        if (state.pendingTrade) positionTradePopover();
+      });
+    }
+
+    /* ============================================================
+       18. TOAST FEEDBACK PILL
+       ============================================================ */
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-pill');
+      el.textContent = msg;
+      el.classList.add('is-visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('is-visible');
+      }, 2800);
+    }
+
+    /* ============================================================
+       19. BOOTSTRAP ON WINDOW LOAD
+       ============================================================ */
+    window.onload = function () {
+      updateRopeGeometrySize();
+      renderEdges();
+      renderNodes();
+      renderHungCards();
+      renderGroundCards();
+      renderNodeDrawerContent();
+      updateMilestonesUI();
+      initCanvasInteractions();
+      fitView(false);
+
+      // Start live 60fps physics rope loop
+      requestAnimationFrame(ropeAnimationLoop);
+
+      // Subtle welcoming twang when the rope settles in
+      setTimeout(() => twangRope(7), 240);
+    };
+  </script>
+</body>
+</html>

@@ -5,6 +5,7 @@
 - [D004 · 图画布自由布局与持久恢复](D004-canvas-persistence/README.md)
 - [D046 · 收藏请求新版双图与文件树试读](D046-alpha-reading-layout/README.md)
 - [D045 · 从本地安装包开始读真实后端](D045-alpha-first-run/README.md)
+- [D060 · 闭环卡片的两份交互原型](D060-loop-cards/README.md)
 
 ```text
 docs/work/YYYY/MM/D编号-主题/  # task、有效调整、handoff、review

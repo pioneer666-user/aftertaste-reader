@@ -1,0 +1,4096 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>回味 · 代码流程数据卡互动原型</title>
+  <style>
+    :root {
+      --bg-canvas: #f5f8f6;
+      --dot-color: #c8d5ce;
+      --surface: #ffffff;
+      --surface-soft: #f7faf8;
+      --border: #d8e2dc;
+      --border-strong: #9bc0aa;
+      --text-primary: #182620;
+      --text-secondary: #4e6358;
+      --text-muted: #7b9185;
+
+      /* Theme & 4-Color Card Categories */
+      --theme: #1f5c3a;
+      --theme-hover: #17492d;
+      --theme-soft: #e6f2ea;
+      --theme-border: #82b597;
+
+      --cat-theme: #1f5c3a;
+      --cat-theme-bg: #eaf5ee;
+      --cat-theme-border: #76b08e;
+
+      --cat-green: #15803d;
+      --cat-green-bg: #ecfdf3;
+      --cat-green-border: #5ce09a;
+
+      --cat-red: #dc2626;
+      --cat-red-bg: #fef2f2;
+      --cat-red-border: #f89898;
+
+      --cat-yellow: #b45309;
+      --cat-yellow-bg: #fffbeb;
+      --cat-yellow-border: #f7c948;
+
+      --lib-bg: #f3effa;
+      --lib-border: #c9b8e6;
+      --lib-text: #4c3b6e;
+
+      --shadow-sm: 0 2px 8px rgba(24, 38, 32, 0.06);
+      --shadow-md: 0 8px 24px rgba(24, 38, 32, 0.09);
+      --shadow-lg: 0 22px 54px rgba(17, 34, 25, 0.2);
+
+      --font-sans: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--bg-canvas);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* ==================== Top Bar ==================== */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 48px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid #e2eae5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 40;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--theme);
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 22px; height: 22px;
+      border-radius: 7px;
+      background: var(--theme);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(31, 92, 58, 0.28);
+    }
+
+    .nav-divider { width: 1px; height: 16px; background: #dce5df; }
+
+    .nav-pill-active {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--theme);
+      background: var(--theme-soft);
+      padding: 4px 10px;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .top-btn {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .top-btn:hover {
+      border-color: var(--theme-border);
+      color: var(--theme);
+      background: var(--theme-soft);
+    }
+
+    .top-btn.primary-soft {
+      background: var(--theme-soft);
+      border-color: var(--theme-border);
+      color: var(--theme);
+      font-weight: 600;
+    }
+
+    .top-btn.primary-soft:hover { background: #d5e9dc; }
+
+    .top-btn.sound-on {
+      border-color: #b7d6c3;
+      color: var(--theme);
+      background: #f2faf5;
+    }
+
+    /* ==================== Sub-header Badges & Quest HUD ==================== */
+    .canvas-header-left {
+      position: fixed;
+      top: 58px; left: 16px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .flow-title-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(235, 246, 239, 0.95);
+      border: 1px solid #96c3a8;
+      color: #1c5335;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-sm);
+      pointer-events: auto;
+    }
+
+    .quest-hud {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid #dce6e0;
+      box-shadow: var(--shadow-sm);
+      font-size: 11px;
+      color: var(--text-secondary);
+      pointer-events: auto;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: all 0.25s ease;
+    }
+
+    .card-mode-on .quest-hud {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .quest-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #f1f5f3;
+      color: var(--text-muted);
+      font-weight: 600;
+      transition: all 0.25s ease;
+    }
+
+    .quest-step.done {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .canvas-header-right {
+      position: fixed;
+      top: 58px; right: 16px;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    .hint-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid #e0e8e3;
+      color: var(--text-secondary);
+      font-size: 12px;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.2s ease;
+      max-width: 340px;
+    }
+
+    .hint-badge .dot-live {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      flex-shrink: 0;
+      display: none;
+    }
+
+    .hint-badge.card-active .dot-live {
+      display: inline-block;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+    }
+
+    /* ==================== Left Floating Toolbar ==================== */
+    .left-toolbar {
+      position: fixed;
+      left: 16px; top: 50%;
+      transform: translateY(-50%);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border: 1px solid #e1e9e4;
+      border-radius: 24px;
+      padding: 7px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      box-shadow: var(--shadow-md);
+      z-index: 35;
+    }
+
+    .tool-btn {
+      position: relative;
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tool-btn:hover { background: #eef5f0; color: var(--theme); }
+
+    .tool-btn.active {
+      background: var(--theme);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(31, 92, 58, 0.34);
+    }
+
+    .tool-btn.pulse-attention::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 2px solid rgba(31, 92, 58, 0.5);
+      animation: toolPulse 1.8s ease-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes toolPulse {
+      0% { transform: scale(0.92); opacity: 0.95; }
+      75% { transform: scale(1.28); opacity: 0; }
+      100% { transform: scale(1.28); opacity: 0; }
+    }
+
+    .tool-divider { width: 20px; height: 1px; background: #e5ece8; margin: 2px 0; }
+
+    .tool-tooltip {
+      position: absolute;
+      left: 46px; top: 50%;
+      transform: translateY(-50%) translateX(-4px);
+      background: #1b2a23;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 5px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.15s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    }
+
+    .tool-btn:hover .tool-tooltip { opacity: 1; transform: translateY(-50%) translateX(0); }
+
+    /* ==================== Top Sagging Clothesline Rope ==================== */
+    .rope-stage {
+      position: fixed;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-140px);
+      width: min(740px, calc(100vw - 160px));
+      height: 140px;
+      z-index: 32;
+      pointer-events: none;
+      opacity: 0;
+      transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+    }
+
+    .rope-stage.open {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    .rope-stage.rope-drop-ready #ropePath {
+      stroke: #1f5c3a;
+      stroke-width: 3.8;
+    }
+
+    .rope-svg {
+      width: 100%;
+      height: 110px;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .rope-hit-path {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 28;
+      stroke-linecap: round;
+      pointer-events: stroke;
+      cursor: grab;
+    }
+
+    .rope-hit-path:active,
+    .rope-stage.pulling .rope-hit-path {
+      cursor: grabbing;
+    }
+
+    .rope-stage.pulling #ropePath {
+      stroke: #1f5c3a;
+      stroke-width: 3.4;
+    }
+
+    .rope-pull-badge {
+      position: absolute;
+      top: 0; left: 0;
+      transform: translate(-50%, -100%);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(31, 92, 58, 0.92);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .rope-stage.pulling .rope-pull-badge.show {
+      opacity: 1;
+    }
+
+    .hanging-card.airborne {
+      pointer-events: none;
+      z-index: 80;
+      box-shadow: 0 18px 34px rgba(24, 38, 32, 0.22);
+    }
+
+    .hanging-card.airborne .bead-hook {
+      transform: translateX(-50%) rotate(-14deg) scale(0.95);
+    }
+
+    .rope-drop-glow {
+      position: absolute;
+      top: 10px;
+      left: 24px;
+      right: 24px;
+      height: 68px;
+      border-radius: 40px;
+      border: 2px dashed transparent;
+      background: transparent;
+      transition: all 0.2s ease;
+      pointer-events: none;
+    }
+
+    .rope-stage.rope-drop-ready .rope-drop-glow {
+      border-color: rgba(31, 92, 58, 0.45);
+      background: rgba(230, 242, 234, 0.42);
+    }
+
+    .rope-empty-hint {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px dashed #bfd4c7;
+      padding: 4px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    .rope-empty-hint.hidden { opacity: 0; }
+
+    .rope-cards-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* ==================== Petite Vertical Hanging Card with Colored Bead Hook ==================== */
+    .hanging-card {
+      position: absolute;
+      width: 102px;
+      padding: 0;
+      border-radius: 9px;
+      background: #ffffff;
+      border: 1.2px solid var(--card-border, var(--cat-theme-border));
+      box-shadow: 0 5px 14px rgba(24, 38, 32, 0.1), 0 1px 2px rgba(24, 38, 32, 0.05);
+      cursor: grab;
+      pointer-events: auto;
+      transform-origin: 50% -11px;
+      transition: box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+      touch-action: none;
+    }
+
+    .hanging-card:hover {
+      box-shadow: 0 10px 22px rgba(24, 38, 32, 0.16);
+      z-index: 12;
+    }
+
+    .hanging-card.is-dragging-source {
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    .hanging-card.just-clipped {
+      animation: cardPendulum 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes cardPendulum {
+      0% { transform: translate(-50%, 0) rotate(-13deg) scale(0.86); }
+      28% { transform: translate(-50%, 0) rotate(9deg) scale(1.04); }
+      55% { transform: translate(-50%, 0) rotate(-5deg) scale(1); }
+      78% { transform: translate(-50%, 0) rotate(2.5deg) scale(1); }
+      100% { transform: translate(-50%, 0) rotate(var(--tilt, 0deg)) scale(1); }
+    }
+
+    /* Colored Bead Hook (卡片同色小球挂钩) */
+    .bead-hook {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--card-accent, var(--cat-theme));
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 2px 5px rgba(24, 38, 32, 0.24);
+      z-index: 5;
+    }
+
+    /* Specular highlight dot on the bead */
+    .bead-hook::before {
+      content: '';
+      position: absolute;
+      top: 1.5px;
+      left: 2px;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.75);
+    }
+
+    /* Delicate stem connecting colored bead on rope to card top */
+    .bead-hook::after {
+      content: '';
+      position: absolute;
+      top: 9px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 1.5px;
+      height: 7px;
+      background: var(--card-accent, var(--cat-theme));
+      opacity: 0.7;
+    }
+
+    .hanging-card-head {
+      padding: 4px 7px;
+      background: var(--card-bg, var(--cat-theme-bg));
+      border-bottom: 1px solid rgba(24, 38, 32, 0.06);
+      border-radius: 8px 8px 0 0;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .hanging-card-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--card-accent, var(--cat-theme));
+      flex-shrink: 0;
+    }
+
+    .hanging-card-title {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--card-accent, var(--text-primary));
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+
+    /* Vertical one-field-per-line mini rows */
+    .mini-fields {
+      padding: 5px 7px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      line-height: 1.3;
+    }
+
+    .mini-field-row {
+      display: flex;
+      align-items: baseline;
+      gap: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-k {
+      color: #6b8075;
+      flex-shrink: 0;
+    }
+
+    .mini-v {
+      color: var(--text-primary);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-v.v-str { color: #b45309; }
+    .mini-v.v-num { color: #1d4ed8; }
+    .mini-v.v-bool { color: #9333ea; }
+
+    /* 4 Category Color Palettes */
+    .cat-theme { --card-accent: var(--cat-theme); --card-bg: var(--cat-theme-bg); --card-border: var(--cat-theme-border); }
+    .cat-green { --card-accent: var(--cat-green); --card-bg: var(--cat-green-bg); --card-border: var(--cat-green-border); }
+    .cat-red { --card-accent: var(--cat-red); --card-bg: var(--cat-red-bg); --card-border: var(--cat-red-border); }
+    .cat-yellow { --card-accent: var(--cat-yellow); --card-bg: var(--cat-yellow-bg); --card-border: var(--cat-yellow-border); }
+
+    /* ==================== Hover Summary Popover ==================== */
+    .hover-popover {
+      position: fixed;
+      width: 296px;
+      max-width: calc(100vw - 24px);
+      background: #fff;
+      border: 1.5px solid var(--card-border, var(--border));
+      border-radius: 12px;
+      box-shadow: var(--shadow-lg);
+      z-index: 65;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .hover-popover.visible { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+
+    .hover-popover-head {
+      padding: 8px 11px;
+      background: var(--card-bg, var(--surface-soft));
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hover-popover-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .hover-popover-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--card-accent, var(--theme)); flex-shrink: 0; }
+    .hover-popover-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hover-popover-meta { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+    .hover-popover-foot {
+      padding: 6px 11px;
+      background: #fafcfb;
+      border-top: 1px solid #edf2ef;
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* ==================== Canvas Viewport & World ==================== */
+    .canvas-viewport {
+      position: fixed;
+      inset: 48px 0 0 0;
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(var(--dot-color) 1.1px, transparent 1.1px);
+      background-size: 20px 20px;
+      overflow: hidden;
+      cursor: grab;
+    }
+
+    .canvas-viewport.panning { cursor: grabbing; }
+
+    .canvas-world {
+      position: absolute;
+      top: 0; left: 0;
+      width: 1460px;
+      height: 820px;
+      transform-origin: 0 0;
+    }
+
+    .edges-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    /* ==================== Flow Nodes ==================== */
+    .flow-node {
+      position: absolute;
+      width: 224px;
+      height: 78px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1.5px solid #d9e2dc;
+      box-shadow: 0 3px 10px rgba(24, 38, 32, 0.05);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .flow-node:hover {
+      border-color: #9ec0ac;
+      box-shadow: 0 6px 18px rgba(24, 38, 32, 0.09);
+    }
+
+    .flow-node.selected {
+      background: #dceee2;
+      border-color: var(--theme);
+      box-shadow: 0 6px 18px rgba(31, 92, 58, 0.16);
+    }
+
+    .flow-node.lib-node {
+      background: var(--lib-bg);
+      border-color: var(--lib-border);
+      height: 56px;
+    }
+
+    .flow-node.lib-node .node-step { color: var(--lib-text); font-weight: 600; font-size: 12px; }
+    .flow-node.lib-node .node-title { font-size: 11px; font-weight: 500; color: #77649c; }
+
+    .node-step {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .node-archive-count {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #e6f2ea;
+      color: var(--theme);
+    }
+
+    .node-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .node-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Tactile Node Squeeze Animation */
+    .flow-node.squeezing {
+      animation: nodeSqueeze 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes nodeSqueeze {
+      0% { transform: scale(1, 1); }
+      25% { transform: scale(0.91, 1.09); }
+      55% { transform: scale(1.06, 0.94); }
+      80% { transform: scale(0.98, 1.02); }
+      100% { transform: scale(1, 1); }
+    }
+
+    .flow-node.trade-success {
+      animation: nodeTradeSuccess 0.6s ease;
+    }
+
+    @keyframes nodeTradeSuccess {
+      0% { box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.55); transform: scale(1.04); }
+      50% { box-shadow: 0 0 0 16px rgba(21, 128, 61, 0); transform: scale(1); }
+      100% { box-shadow: 0 3px 10px rgba(24, 38, 32, 0.05); }
+    }
+
+    /* Side-Mounted Outside Card Dispenser Pull-Tab (节点左侧外部出卡拉环) */
+    .node-dispenser-wrap {
+      position: absolute;
+      right: calc(100% + 10px);
+      top: 50%;
+      transform: translateY(-50%) translateX(10px) scale(0.86);
+      z-index: 8;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .card-mode-on .node-dispenser-wrap {
+      opacity: 1;
+      transform: translateY(-50%) translateX(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Twin delicate horizontal stems connecting side dispenser to node left edge */
+    .node-dispenser-wrap::before,
+    .node-dispenser-wrap::after {
+      content: '';
+      position: absolute;
+      right: -10px;
+      width: 10px;
+      height: 2px;
+      background: linear-gradient(90deg, #7ca98e, #bfd6c8);
+      border-radius: 2px;
+      pointer-events: none;
+    }
+    .node-dispenser-wrap::before { top: 18px; }
+    .node-dispenser-wrap::after { bottom: 18px; }
+
+    .node-emit-btn {
+      position: relative;
+      width: 52px;
+      padding: 7px 5px 6px;
+      border-radius: 12px;
+      border: 1.5px solid #96c3a8;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f8f3 100%);
+      color: var(--theme);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 5px 14px rgba(31, 92, 58, 0.13), 0 2px 0 #c5dfd0;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+
+    .node-emit-btn:hover {
+      border-color: var(--theme);
+      transform: translateX(-3px);
+      box-shadow: 0 8px 20px rgba(31, 92, 58, 0.2), 0 2px 0 #9ec9b0;
+    }
+
+    .node-emit-btn:active,
+    .node-emit-btn.pulling {
+      transform: translateX(-6px) scale(0.96);
+      box-shadow: 0 2px 6px rgba(31, 92, 58, 0.16);
+    }
+
+    .dispenser-slot {
+      position: relative;
+      width: 24px;
+      height: 22px;
+      border-radius: 5px;
+      background: #1b4d31;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overflow: hidden;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    .dispenser-mini-card {
+      width: 16px;
+      height: 15px;
+      border-radius: 2.5px 2.5px 0 0;
+      background: #ffffff;
+      border: 1px solid #86c5a0;
+      border-bottom: none;
+      transform: translateY(4px);
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      position: relative;
+    }
+
+    .dispenser-mini-card::before,
+    .dispenser-mini-card::after {
+      content: '';
+      position: absolute;
+      left: 2.5px;
+      height: 1.8px;
+      border-radius: 1px;
+      background: #5ca27a;
+    }
+    .dispenser-mini-card::before { top: 3.5px; width: 9px; }
+    .dispenser-mini-card::after { top: 7px; width: 6px; background: #d97706; }
+
+    .node-emit-btn:hover .dispenser-mini-card {
+      transform: translateY(-1px);
+    }
+
+    .dispenser-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--theme);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .dispenser-ring {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 2px solid #c68b59;
+      background: radial-gradient(circle at 35% 35%, #fff6e8, #e6be94);
+      box-shadow: 0 1px 3px rgba(120, 70, 25, 0.22);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .node-emit-btn:hover .dispenser-ring {
+      transform: scale(1.14);
+    }
+
+    .node-emit-btn.emitted {
+      opacity: 0.9;
+      border-style: dashed;
+    }
+
+    /* Trade Target Highlight & Distinct Looping Icons (Eye / Exchange / Archive) */
+    .flow-node.trade-eligible {
+      border-color: var(--theme);
+      background: #f0faf3;
+      box-shadow: 0 0 0 4px rgba(31, 92, 58, 0.15), 0 10px 24px rgba(31, 92, 58, 0.15);
+      z-index: 12;
+    }
+
+    .flow-node.trade-eligible.mode-show {
+      border-color: #d97706;
+      background: #fffdf5;
+      box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.16), 0 10px 24px rgba(217, 119, 6, 0.15);
+    }
+
+    .flow-node.trade-hover {
+      transform: scale(1.06);
+      background: #dcf2e4;
+      border-color: #15803d;
+      box-shadow: 0 0 0 7px rgba(21, 128, 61, 0.24), 0 14px 30px rgba(21, 128, 61, 0.22);
+      z-index: 16;
+    }
+
+    .flow-node.trade-hover.mode-show {
+      background: #fef3c7;
+      border-color: #b45309;
+      box-shadow: 0 0 0 7px rgba(217, 119, 6, 0.26), 0 14px 30px rgba(217, 119, 6, 0.22);
+    }
+
+    .trade-indicator {
+      position: absolute;
+      top: -18px; left: 50%;
+      transform: translateX(-50%) scale(0.68);
+      height: 30px;
+      padding: 0 11px 0 7px;
+      border-radius: 999px;
+      background: var(--theme);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 6px 16px rgba(31, 92, 58, 0.36);
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+      transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 18;
+    }
+
+    .flow-node.mode-show .trade-indicator {
+      background: #d97706;
+      box-shadow: 0 6px 16px rgba(217, 119, 6, 0.38);
+    }
+
+    .flow-node.trade-eligible .trade-indicator { opacity: 1; transform: translateX(-50%) scale(1); }
+    .flow-node.trade-hover .trade-indicator { transform: translateX(-50%) scale(1.1); }
+
+    .trade-icon-ring {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.22);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .trade-icon-ring.anim-spin { animation: tradeSpinPulse 1.4s ease-in-out infinite; }
+    .trade-icon-ring.anim-eye { animation: eyeBlinkScan 1.5s ease-in-out infinite; }
+    .trade-icon-ring.anim-bounce { animation: archiveDropBounce 1.2s ease-in-out infinite; }
+
+    @keyframes tradeSpinPulse {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      45%, 55% { transform: scale(1.18) rotate(180deg); }
+    }
+
+    @keyframes eyeBlinkScan {
+      0%, 100% { transform: scale(1); }
+      35% { transform: scale(1.22, 1.12); }
+      50% { transform: scale(1.1, 0.35); }
+      65% { transform: scale(1.22, 1.12); }
+    }
+
+    @keyframes archiveDropBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(2.5px) scale(1.12); }
+    }
+
+    /* ==================== Ground Ejected Card (Draggable OR Quick-Clip) ==================== */
+    .ejected-card {
+      position: absolute;
+      width: 122px;
+      padding: 0;
+      border-radius: 10px;
+      background: #fff;
+      border: 1.5px solid var(--card-border, var(--cat-theme-border));
+      box-shadow: 0 12px 28px rgba(24, 38, 32, 0.18), 0 3px 0 rgba(31, 92, 58, 0.1);
+      cursor: grab;
+      z-index: 20;
+      touch-action: none;
+      animation: cardPopOut 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes cardPopOut {
+      0% { opacity: 0; transform: translate(-28px, -16px) scale(0.45) rotate(-14deg); }
+      65% { opacity: 1; transform: translate(5px, -4px) scale(1.06) rotate(3deg); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1) rotate(-1.5deg); }
+    }
+
+    .ejected-card:hover {
+      box-shadow: 0 16px 34px rgba(31, 92, 58, 0.24);
+    }
+
+    .ejected-card.is-dragging-source { opacity: 0.2; }
+
+    .quick-clip-btn {
+      position: absolute;
+      top: -10px; right: -8px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 1.5px solid #fff;
+      background: var(--theme);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      box-shadow: 0 3px 8px rgba(31, 92, 58, 0.34);
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+
+    .quick-clip-btn:hover { background: var(--theme-hover); transform: scale(1.08); }
+
+    .ejected-pickup-pill {
+      margin-top: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--theme);
+      background: var(--theme-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      animation: gentleBob 1.7s ease-in-out infinite;
+    }
+
+    @keyframes gentleBob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2.5px); }
+    }
+
+    /* ==================== Floating Dragged / Returning Card ==================== */
+    .drag-ghost {
+      position: fixed;
+      width: 110px;
+      padding: 0;
+      border-radius: 10px;
+      background: #fff;
+      border: 2px solid var(--card-accent, var(--theme));
+      box-shadow: 0 22px 42px rgba(20, 36, 28, 0.26);
+      pointer-events: none;
+      z-index: 90;
+      transform: translate(-50%, -50%) rotate(var(--drag-rot, -3deg)) scale(1.07);
+      will-change: left, top, transform;
+    }
+
+    .drag-ghost.returning {
+      transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1), top 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translate(-50%, -50%) rotate(0deg) scale(0.92);
+    }
+
+    /* ==================== Sparkle Particles ==================== */
+    .fx-particle {
+      position: fixed;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 98;
+      animation: particleBurst 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes particleBurst {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.2); }
+    }
+
+    /* ==================== REDESIGNED TABLETOP TRADE WINDOW ==================== */
+    .trade-backdrop {
+      position: fixed;
+      inset: 48px 0 0 0;
+      background: rgba(24, 38, 32, 0.11);
+      backdrop-filter: blur(2px);
+      z-index: 55;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .trade-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .trade-popover {
+      position: fixed;
+      width: min(760px, calc(100vw - 32px));
+      max-height: calc(100vh - 80px);
+      background: rgba(255, 255, 255, 0.98);
+      border: 1px solid rgba(31, 92, 58, 0.11);
+      border-radius: 18px;
+      box-shadow: 0 20px 54px rgba(24, 38, 32, 0.12), 0 2px 8px rgba(24, 38, 32, 0.04);
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0;
+      transform: scale(0.95) translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .trade-popover.open { opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; }
+
+    .trade-header {
+      padding: 16px 22px 13px;
+      background: #ffffff;
+      border-bottom: 1px solid #eef3f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .trade-header-main { min-width: 0; }
+
+    .trade-header-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .trade-node-badge {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .trade-ratio-pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--theme);
+      background: #eef6f1;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .trade-close-x {
+      width: 28px; height: 28px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+
+    .trade-close-x:hover { background: #f0f5f2; color: var(--text-primary); }
+    .trade-close-x.dark { color: var(--text-muted); }
+    .trade-close-x.dark:hover { background: #edf3ef; color: var(--text-primary); }
+
+    /* Clean Spacious Two-Column Arena */
+    .trade-arena {
+      padding: 20px 22px 22px;
+      overflow-y: auto;
+      background: #fbfdfb;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1.08fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 700px) {
+      .trade-arena { grid-template-columns: 1fr; gap: 14px; }
+      .trade-bridge { flex-direction: row !important; padding: 2px 0 !important; }
+      .bridge-arrow-icon { transform: rotate(90deg); }
+    }
+
+    .trade-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .tray-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+    }
+
+    .tray-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .tray-badge.give { color: #b91c1c; }
+    .tray-badge.show { color: #b45309; }
+    .tray-badge.receive { color: #15803d; }
+    .tray-badge.archive { color: #1f5c3a; }
+
+    .tray-sub { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+
+    .show-keep-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #fffbeb;
+      border: 1px solid #f5e2a8;
+      color: #92400e;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+
+    /* Minimal Center Exchange Bridge */
+    .trade-bridge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding-top: 56px;
+    }
+
+    .bridge-emblem {
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #dbe7e0;
+      box-shadow: 0 3px 10px rgba(24, 38, 32, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--theme);
+    }
+
+    .bridge-formula {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Archive Vault Visual on Right */
+    .archive-vault-card {
+      min-height: 132px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1px dashed #c7d9ce;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+      text-align: center;
+      gap: 7px;
+    }
+
+    .archive-stamp {
+      width: 40px; height: 40px;
+      border-radius: 11px;
+      background: #edf6f0;
+      color: var(--theme);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .archive-vault-title { font-size: 13px; font-weight: 700; color: var(--theme); }
+    .archive-vault-desc { font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
+
+    /* ==================== Clean Airy Data Card Box ==================== */
+    .data-card-box {
+      border-radius: 12px;
+      border: 1px solid rgba(24, 38, 32, 0.09);
+      background: #ffffff;
+      overflow: hidden;
+      box-shadow: 0 3px 12px rgba(24, 38, 32, 0.045);
+      position: relative;
+    }
+
+    .data-card-box.cat-theme { border-color: rgba(31, 92, 58, 0.22); }
+    .data-card-box.cat-green { border-color: rgba(21, 128, 61, 0.25); }
+    .data-card-box.cat-red { border-color: rgba(220, 38, 38, 0.24); }
+    .data-card-box.cat-yellow { border-color: rgba(217, 119, 6, 0.28); }
+
+    .data-card-box::before {
+      content: '';
+      display: block;
+      height: 2.5px;
+      background: var(--card-accent, var(--theme));
+      opacity: 0.85;
+    }
+
+    .data-card-header {
+      padding: 8px 12px;
+      background: #ffffff;
+      border-bottom: 1px solid #f0f4f1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .data-card-title-group { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .data-card-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--card-accent, var(--theme)); flex-shrink: 0; }
+    .data-card-name { font-size: 12.5px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .data-card-cat {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--card-bg, var(--surface-soft));
+      color: var(--card-accent, var(--theme));
+      white-space: nowrap;
+    }
+
+    .data-card-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .lang-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .copy-btn {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 5px;
+      border: 1px solid #e1e9e4;
+      background: #fafcfb;
+      color: var(--text-secondary);
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+
+    .copy-btn:hover { border-color: var(--theme-border); color: var(--theme); background: var(--theme-soft); }
+    .copy-btn.copied { border-color: #6ee7a8; background: #ecfdf3; color: #15803d; }
+
+    /* Code Surface */
+    .code-surface {
+      padding: 9px 0;
+      background: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.62;
+      overflow-x: auto;
+      user-select: text;
+      cursor: text;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: baseline;
+      padding: 0 12px;
+      min-height: 20px;
+      white-space: pre;
+      border-left: 2.5px solid transparent;
+    }
+
+    .code-line.hl-change { background: rgba(254, 243, 199, 0.45); border-left-color: #e09f24; }
+    .code-line.hl-add { background: rgba(220, 252, 231, 0.52); border-left-color: #22a055; }
+    .code-line.hl-remove { background: rgba(254, 226, 226, 0.52); border-left-color: #e04f4f; }
+    .code-line-text { flex: 1; }
+
+    .diff-chip {
+      margin-left: 8px;
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 0 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .diff-chip.warn { background: #fef3c7; color: #b45309; }
+    .diff-chip.ok { background: #dcfce7; color: #15803d; }
+    .diff-chip.danger { background: #fee2e2; color: #b91c1c; }
+
+    .code-folded-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      background: #f9fbfa;
+      border-top: 1px solid #f0f4f1;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .expand-btn {
+      border: 1px solid #d7e2db;
+      background: #ffffff;
+      color: var(--theme);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.14s ease;
+    }
+
+    .expand-btn:hover { background: var(--theme-soft); border-color: var(--theme-border); }
+
+    /* Syntax Highlighting */
+    .tok-key { color: #1d5b44; font-weight: 600; }
+    .tok-str { color: #b45309; }
+    .tok-num { color: #1d4ed8; font-weight: 700; }
+    .tok-bool { color: #9333ea; font-weight: 700; }
+    .tok-null { color: #64748b; font-style: italic; }
+    .tok-punc { color: #8b9f94; }
+    .tok-kw { color: #7c3aed; font-weight: 600; }
+    .tok-fn { color: #0f766e; font-weight: 600; }
+    .tok-cmt { color: #8b9e94; font-style: italic; }
+
+    /* Clean Minimal Trade Footer */
+    .trade-footer {
+      padding: 13px 22px;
+      background: #ffffff;
+      border-top: 1px solid #eef3f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .trade-footer-tip { font-size: 11.5px; color: var(--text-muted); }
+    .trade-footer-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+    .btn-cancel {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 9px;
+      border: 1px solid #dce5df;
+      background: #ffffff;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-cancel:hover { background: #f4f8f5; color: var(--text-primary); }
+
+    .btn-confirm {
+      height: 36px;
+      padding: 0 18px;
+      border-radius: 9px;
+      border: none;
+      background: var(--theme);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(31, 92, 58, 0.22);
+      transition: all 0.15s ease;
+    }
+
+    .btn-confirm:hover { background: var(--theme-hover); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(31, 92, 58, 0.28); }
+    .btn-confirm:active { transform: translateY(0); }
+
+    /* ==================== Four-Color Markdown Card Reader Modal ==================== */
+    .reader-backdrop {
+      position: fixed;
+      inset: 48px 0 0 0;
+      background: rgba(16, 30, 23, 0.22);
+      z-index: 68;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .reader-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .reader-modal {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -48%) scale(0.95);
+      width: min(560px, calc(100vw - 32px));
+      max-height: calc(100vh - 96px);
+      background: #ffffff;
+      border: 2px solid var(--card-border, var(--border));
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      z-index: 70;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .reader-modal.open {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+      pointer-events: auto;
+    }
+
+    .reader-top-strip { height: 5px; background: var(--card-accent, var(--theme)); }
+
+    .reader-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 14px 8px;
+      background: #f8fbf9;
+      border-bottom: 1px solid #e7efe9;
+      overflow-x: auto;
+    }
+
+    .reader-tab {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1.5px solid var(--card-border);
+      background: #fff;
+      color: var(--card-accent);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      opacity: 0.65;
+      transition: all 0.15s ease;
+    }
+
+    .reader-tab:hover { opacity: 0.9; }
+    .reader-tab.active {
+      background: var(--card-bg);
+      opacity: 1;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+
+    .reader-body {
+      padding: 16px 18px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      user-select: text;
+    }
+
+    .reader-md h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .reader-md p {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+      margin-bottom: 8px;
+    }
+
+    .reader-md ul {
+      padding-left: 18px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+
+    .reader-md code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--card-bg);
+      color: var(--card-accent);
+    }
+
+    /* ==================== Bottom Controls & Node Explain Drawer ==================== */
+    .bottom-left-controls {
+      position: fixed;
+      left: 16px; bottom: 16px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid #dfe7e2;
+      border-radius: 10px;
+      padding: 4px 6px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: var(--shadow-sm);
+      z-index: 30;
+    }
+
+    .zoom-btn {
+      width: 26px; height: 26px;
+      border-radius: 6px; border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 15px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .zoom-btn:hover { background: #edf5f0; color: var(--theme); }
+    .zoom-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); min-width: 40px; text-align: center; }
+
+    .bottom-center-pill {
+      position: fixed;
+      bottom: 16px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border: 1px solid #dce6e0;
+      border-radius: 999px;
+      padding: 5px 8px 5px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-md);
+      z-index: 30;
+      max-width: calc(100vw - 260px);
+    }
+
+    .pill-flow-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pill-flow-text strong { color: var(--text-primary); font-weight: 600; }
+
+    .pill-action-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: none;
+      background: var(--theme-soft);
+      color: var(--theme);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .pill-action-btn:hover { background: #d5e9dc; }
+
+    .explain-drawer {
+      position: fixed;
+      right: 16px; bottom: 62px;
+      width: min(370px, calc(100vw - 32px));
+      background: #fff;
+      border: 1px solid #d8e4dd;
+      border-radius: 14px;
+      box-shadow: var(--shadow-lg);
+      z-index: 42;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .explain-drawer.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+    .explain-head {
+      padding: 10px 13px;
+      background: #f5faf7;
+      border-bottom: 1px solid #e6eee9;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    .explain-title { font-size: 12.5px; font-weight: 700; color: var(--theme); }
+    .explain-body { padding: 12px 13px; font-size: 12px; color: var(--text-secondary); line-height: 1.55; }
+    .explain-code-wrap { margin-top: 9px; border: 1px solid #e3ebe6; border-radius: 8px; overflow: hidden; }
+
+    /* Guide Popover */
+    .guide-card {
+      position: fixed;
+      left: 68px; top: 50%;
+      transform: translateY(-50%) translateX(-6px);
+      width: 296px;
+      background: #fff;
+      border: 1px solid #d7e3dc;
+      border-radius: 14px;
+      padding: 14px 15px;
+      box-shadow: var(--shadow-lg);
+      z-index: 45;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .guide-card.open { opacity: 1; transform: translateY(-50%) translateX(0); pointer-events: auto; }
+    .guide-title { font-size: 13px; font-weight: 700; color: var(--theme); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+    .guide-steps { list-style: none; display: flex; flex-direction: column; gap: 7px; font-size: 12px; color: var(--text-secondary); line-height: 1.48; }
+    .guide-steps li { display: flex; align-items: flex-start; gap: 7px; }
+    .guide-num { width: 18px; height: 18px; border-radius: 50%; background: var(--theme-soft); color: var(--theme); font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+    .guide-legend { margin-top: 10px; padding-top: 9px; border-top: 1px solid #ebf1ed; display: flex; flex-wrap: wrap; gap: 6px; }
+    .legend-chip { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 58px; left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: #1b2c24;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 15px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      z-index: 95;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 720px) {
+      .canvas-header-right, .bottom-center-pill, .quest-hud { display: none; }
+      .rope-stage { width: calc(100vw - 80px); left: calc(50% + 18px); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-mark">
+        <span class="brand-dot">回</span>
+        <span>回味</span>
+      </div>
+      <span class="nav-divider"></span>
+      <span class="nav-pill-active">闭环阅读</span>
+    </div>
+    <div class="topbar-right">
+      <button type="button" class="top-btn sound-on" id="soundToggleBtn" aria-label="音效开关">
+        <svg id="soundIconOn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <svg id="soundIconOff" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        <span id="soundToggleText">音效开</span>
+      </button>
+      <button type="button" class="top-btn primary-soft" id="topCardToggleBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 19h10a2 2 0 0 0 2-2V7"/></svg>
+        <span id="topCardToggleText">开启卡片模式</span>
+      </button>
+      <button type="button" class="top-btn" id="topResetBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        <span>重置闭环</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Sub-header Badges & Quest Progress -->
+  <div class="canvas-header-left">
+    <div class="flow-title-badge">一份表单答卷怎样穿过接口与事务</div>
+    <div class="quest-hud" id="questHud">
+      <span>闭环进度</span>
+      <span class="quest-step" id="qStepClip">① 挂绳</span>
+      <span class="quest-step" id="qStepShow">② 出示凭证</span>
+      <span class="quest-step" id="qStepNorm">③ 一换二</span>
+      <span class="quest-step" id="qStepCommit">④ 落盘</span>
+      <span class="quest-step" id="qStepArchive">⑤ 归档</span>
+    </div>
+  </div>
+  <div class="canvas-header-right">
+    <div class="hint-badge" id="statusHintBadge">
+      <span class="dot-live"></span>
+      <span id="statusHintText">打开左侧卡片开关，体验数据卡交易闭环</span>
+    </div>
+  </div>
+
+  <!-- Left Floating Toolbar -->
+  <aside class="left-toolbar" aria-label="画布工具栏">
+    <button type="button" class="tool-btn pulse-attention" id="cardModeSwitch" aria-label="卡片开关" aria-pressed="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="5.5" width="13.5" height="13.5" rx="2.5"/>
+        <path d="M8.5 19h9a2.5 2.5 0 0 0 2.5-2.5v-9"/>
+        <path d="M6.5 10h5.5"/><path d="M6.5 13.5h3.5"/>
+      </svg>
+      <span class="tool-tooltip" id="cardSwitchTooltip">打开卡片挂绳模式</span>
+    </button>
+    <div class="tool-divider"></div>
+    <button type="button" class="tool-btn" id="fitViewBtn" aria-label="适配画布">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>
+      </svg>
+      <span class="tool-tooltip">居中适配画布</span>
+    </button>
+    <button type="button" class="tool-btn" id="resetDemoBtn" aria-label="重置卡片">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+      </svg>
+      <span class="tool-tooltip">重置卡片与闭环</span>
+    </button>
+    <button type="button" class="tool-btn" id="guideToggleBtn" aria-label="玩法提示">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
+      </svg>
+      <span class="tool-tooltip">完整闭环玩法说明</span>
+    </button>
+  </aside>
+
+  <!-- Guide Popover -->
+  <div class="guide-card" id="guideCard">
+    <div class="guide-title">
+      <span>推荐完整闭环玩法</span>
+      <button type="button" class="trade-close-x dark" id="guideCloseBtn" aria-label="关闭说明">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <ol class="guide-steps">
+      <li><span class="guide-num">1</span><span>点 <strong>01 · 入口</strong> 上的「出卡」，吐出主题色 <code>RawPayload</code>。</span></li>
+      <li><span class="guide-num">2</span><span>把地上的卡拖到上方挂绳任意位置（或点右上角「挂绳」），夹上木夹并触发绳子弹动。</span></li>
+      <li><span class="guide-num">3</span><span>拖给 <strong>02</strong>（出示保留）换黄卡；拖给 <strong>03</strong>（一换二）同时吐出绿卡与红卡；绿卡拖给 <strong>04</strong> 换回执；再拖入 <strong>05 · 归档</strong> 收尾。</span></li>
+      <li><span class="guide-num">4</span><span>点绳上任意卡片可打开四色 Markdown 阅读窗，支持高亮与一键复制。</span></li>
+    </ol>
+    <div class="guide-legend">
+      <span class="legend-chip" style="background:var(--cat-theme-bg);color:var(--cat-theme);">● 主题 · 原始/回执</span>
+      <span class="legend-chip" style="background:var(--cat-green-bg);color:var(--cat-green);">● 绿 · 规范答案</span>
+      <span class="legend-chip" style="background:var(--cat-red-bg);color:var(--cat-red);">● 红 · 剔除字段</span>
+      <span class="legend-chip" style="background:var(--cat-yellow-bg);color:var(--cat-yellow);">● 黄 · 权限凭证</span>
+    </div>
+  </div>
+
+  <!-- Top Hanging Rope Stage -->
+  <section class="rope-stage" id="ropeStage" aria-label="卡片挂绳">
+    <div class="rope-drop-glow"></div>
+    <svg class="rope-svg" id="ropeSvg" viewBox="0 0 740 110" preserveAspectRatio="none">
+      <defs>
+        <filter id="ropeShadow" x="-10%" y="-20%" width="120%" height="180%">
+          <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#1f5c3a" flood-opacity="0.16"/>
+        </filter>
+      </defs>
+      <path id="ropePath" d="M 18 16 Q 370 70 722 16" fill="none" stroke="#6c9a7f" stroke-width="2.8" stroke-linecap="round" filter="url(#ropeShadow)"/>
+      <path id="ropeHitPath" class="rope-hit-path" d="M 18 16 Q 370 70 722 16"/>
+      <circle cx="18" cy="16" r="5.5" fill="#1f5c3a" stroke="#ffffff" stroke-width="2"/>
+      <circle cx="722" cy="16" r="5.5" fill="#1f5c3a" stroke="#ffffff" stroke-width="2"/>
+    </svg>
+    <div class="rope-pull-badge" id="ropePullBadge">松手弹射！</div>
+    <div class="rope-empty-hint" id="ropeEmptyHint">点击「01 · 入口」出卡后，将卡片拖到绳子任意位置挂起</div>
+    <div class="rope-cards-layer" id="ropeCardsLayer"></div>
+  </section>
+
+  <!-- Main Node Graph Viewport -->
+  <main class="canvas-viewport" id="canvasViewport">
+    <div class="canvas-world" id="canvasWorld">
+      <svg class="edges-svg" id="edgesSvg"></svg>
+      <div id="nodesLayer"></div>
+      <div id="ejectedLayer"></div>
+    </div>
+  </main>
+
+  <!-- Hover Summary Popover -->
+  <div class="hover-popover" id="hoverPopover"></div>
+
+  <!-- Redesigned Tabletop Trade Preview -->
+  <div class="trade-backdrop" id="tradeBackdrop"></div>
+  <section class="trade-popover" id="tradePopover" role="dialog" aria-modal="true" aria-label="交易预览"></section>
+
+  <!-- Four-Color Markdown Card Reader Modal -->
+  <div class="reader-backdrop" id="readerBackdrop"></div>
+  <section class="reader-modal" id="readerModal" role="dialog" aria-modal="true" aria-label="卡片 Markdown 阅读窗"></section>
+
+  <!-- Bottom-Left Zoom Controls -->
+  <div class="bottom-left-controls">
+    <button type="button" class="zoom-btn" id="zoomOutBtn" aria-label="缩小">−</button>
+    <span class="zoom-label" id="zoomLabel">100%</span>
+    <button type="button" class="zoom-btn" id="zoomInBtn" aria-label="放大">+</button>
+  </div>
+
+  <!-- Bottom-Center Flow Status Pill -->
+  <div class="bottom-center-pill" id="bottomPill">
+    <span class="pill-flow-text" id="bottomPillText">当前节点：<strong>03 · 按字段定义规范化答案</strong></span>
+    <button type="button" class="pill-action-btn" id="toggleExplainBtn">展开讲解</button>
+  </div>
+
+  <!-- Node Explanation Drawer -->
+  <aside class="explain-drawer" id="explainDrawer">
+    <div class="explain-head">
+      <span class="explain-title" id="explainTitle">节点讲解</span>
+      <button type="button" class="trade-close-x dark" id="explainCloseBtn" aria-label="关闭讲解">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="explain-body" id="explainBody"></div>
+  </aside>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      /* =====================================================================
+         1. PROCEDURAL GAME SOUND ENGINE (Web Audio API, Zero External Files)
+      ===================================================================== */
+      const SoundFX = (() => {
+        let ctx = null;
+        let enabled = true;
+
+        function ensureCtx() {
+          if (!enabled) return null;
+          if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            ctx = new AudioCtx();
+          }
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          return ctx;
+        }
+
+        function tone(freq, dur, type = 'sine', gainPeak = 0.12, delay = 0, freqEnd = null) {
+          const c = ensureCtx();
+          if (!c) return;
+          const t0 = c.currentTime + delay;
+          const osc = c.createOscillator();
+          const g = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t0);
+          if (freqEnd !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + dur);
+          }
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(gainPeak, t0 + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(g);
+          g.connect(c.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.02);
+        }
+
+        function noiseBurst(dur = 0.06, gainPeak = 0.06, filterFreq = 1800, delay = 0) {
+          const c = ensureCtx();
+          if (!c) return;
+          const t0 = c.currentTime + delay;
+          const bufSize = Math.max(1, Math.floor(c.sampleRate * dur));
+          const buf = c.createBuffer(1, bufSize, c.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+          const src = c.createBufferSource();
+          src.buffer = buf;
+          const filter = c.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(filterFreq, t0);
+          const g = c.createGain();
+          g.gain.setValueAtTime(gainPeak, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          src.connect(filter);
+          filter.connect(g);
+          g.connect(c.destination);
+          src.start(t0);
+        }
+
+        return {
+          setEnabled(val) { enabled = val; },
+          isEnabled() { return enabled; },
+          toggle(on) {
+            if (on) {
+              tone(440, 0.09, 'triangle', 0.1, 0, 587);
+              tone(659, 0.13, 'sine', 0.09, 0.06);
+            } else {
+              tone(523, 0.09, 'triangle', 0.08, 0, 392);
+            }
+          },
+          squeeze() {
+            // Rubbery node squeeze + pop!
+            tone(210, 0.11, 'sine', 0.14, 0, 340);
+            tone(560, 0.09, 'triangle', 0.11, 0.06, 780);
+            noiseBurst(0.05, 0.05, 2200, 0.05);
+          },
+          pickup() {
+            noiseBurst(0.055, 0.06, 2600, 0);
+            tone(480, 0.06, 'sine', 0.06, 0.01, 620);
+          },
+          clipSnap() {
+            // Crisp wooden clothespin snap + plucked clothesline string twang
+            noiseBurst(0.028, 0.11, 3200, 0);
+            tone(920, 0.035, 'square', 0.04, 0, 420);
+            tone(246, 0.28, 'triangle', 0.1, 0.02, 232);
+            tone(492, 0.18, 'sine', 0.05, 0.025, 480);
+          },
+          hoverTarget() {
+            tone(660, 0.075, 'sine', 0.065, 0, 880);
+          },
+          bounceBack() {
+            tone(280, 0.14, 'triangle', 0.1, 0, 170);
+          },
+          tradeOpen() {
+            noiseBurst(0.05, 0.05, 2100, 0);
+            tone(440, 0.12, 'triangle', 0.08, 0);
+            tone(554.37, 0.14, 'triangle', 0.08, 0.055);
+          },
+          tradeConfirm(isMulti) {
+            noiseBurst(0.05, 0.06, 2400, 0);
+            tone(523.25, 0.14, 'triangle', 0.11, 0);
+            tone(659.25, 0.15, 'triangle', 0.11, 0.07);
+            tone(783.99, 0.22, 'sine', 0.12, 0.14);
+            if (isMulti) {
+              tone(1046.5, 0.28, 'sine', 0.1, 0.21);
+            }
+          },
+          archive() {
+            tone(440, 0.16, 'triangle', 0.1, 0);
+            tone(554.37, 0.18, 'sine', 0.09, 0.07);
+            tone(659.25, 0.22, 'sine', 0.09, 0.14);
+            tone(880, 0.34, 'sine', 0.1, 0.21);
+          },
+          pageOpen() {
+            noiseBurst(0.045, 0.045, 2800, 0);
+            tone(587, 0.08, 'sine', 0.06, 0.01);
+          },
+          slingshotTwang(power = 1) {
+            const p = Math.max(0.4, Math.min(1.8, power));
+            tone(145 * p, 0.42, 'triangle', 0.16, 0, 290 * p);
+            tone(290 * p, 0.34, 'sine', 0.1, 0.015, 220 * p);
+            noiseBurst(0.07, 0.09, 1400 + p * 800, 0);
+          },
+          launchWhoosh(delay = 0) {
+            noiseBurst(0.11, 0.07, 2400, delay);
+            tone(380, 0.18, 'sine', 0.07, delay, 840);
+          },
+          leverPull() {
+            noiseBurst(0.03, 0.09, 2900, 0);
+            tone(320, 0.06, 'triangle', 0.09, 0, 480);
+          }
+        };
+      })();
+
+      /* =====================================================================
+         2. DATA MODEL: 5-NODE PLAYABLE LOOP + 4-COLOR CARDS + 4 TRADE MODES
+      ===================================================================== */
+      const NODES = [
+        {
+          id: 'fastapi',
+          type: 'lib',
+          step: 'FastAPI',
+          title: '第三方库',
+          sub: '',
+          x: 72, y: 214,
+          codeLang: 'python',
+          summary: 'Web 入口框架，负责接收 HTTP JSON 请求体并转交给 01 · 入口处理器。',
+          code: `@app.post("/forms/{form_id}/submit")\nasync def submit_form(form_id: str, payload: dict):\n    return await entry.handle(form_id, payload)`
+        },
+        {
+          id: 'n1',
+          step: '01 · 入口',
+          title: '1. HTTP 入口收到原始请求',
+          sub: '点击出卡吐出 RawPayload',
+          x: 72, y: 374,
+          emits: 'raw_payload',
+          emitLabel: '出卡',
+          prev: 'FastAPI',
+          next: '02 · 判断首次提交与权限',
+          codeLang: 'python',
+          summary: '接收来自客户端的原始请求体 RawPayload，字段类型尚未清洗，且夹带了调试字段 debug。',
+          code: `raw_payload = await request.json()\n# q_score 仍是字符串 "95"，且包含未知字段 debug: true\nreturn RawPayload(**raw_payload)`
+        },
+        {
+          id: 'n2',
+          step: '02 · 权限与幂等',
+          title: '2. 判断首次提交与权限',
+          sub: '出示保留 · 签发首次提交凭证',
+          x: 340, y: 196,
+          prev: '01 · 入口',
+          next: '03 · 按字段定义规范化答案',
+          codeLang: 'python',
+          summary: '只核验 RawPayload 中的学生身份与幂等键（不消耗原卡），确认通过后签发黄色「首次提交凭证」。',
+          code: `assert acl.can_submit(raw.student_name, raw.form_id)\nassert not idempotency.seen(raw.request_key)\nreturn FirstSubmitToken(user="林小满", eligible=True)`
+        },
+        {
+          id: 'n3',
+          step: '03 · 规范化',
+          title: '3. 按字段定义规范化答案',
+          sub: '一换二 · 吐出规范行 + 剔除字段',
+          x: 560, y: 374,
+          prev: '02 · 判断首次提交与权限',
+          next: '04 · 锁定版本并事务落盘',
+          codeLang: 'python',
+          summary: '将 q_score 从字符串 "95" 规范化为整数 95，去除姓名首尾空格，并把未知字段 debug 拆成独立的剔除记录。',
+          code: `clean_row, dropped = normalize_answers(raw, schema_v3)\n# clean_row["q_score"] = int("95") -> 95\n# dropped = {"dropped_field": "debug", "reason": "unknown_field"}`
+        },
+        {
+          id: 'n4',
+          step: '04 · 事务落盘',
+          title: '4. 锁定版本并事务落盘',
+          sub: '一换一 · 绿卡换取事务回执',
+          x: 848, y: 374,
+          prev: '03 · 按字段定义规范化答案',
+          next: '05 · 归档',
+          codeLang: 'python',
+          summary: '在数据库事务内锁定表单版本 v3 并写入标准化答案行，提交成功后返回主题色「事务提交回执」。',
+          code: `async with db.transaction():\n    await version_lock.acquire(clean_row.form_id, "v3")\n    tx_id = await answers_repo.insert(clean_row)\n    return TxReceipt(tx_id=tx_id, status="committed")`
+        },
+        {
+          id: 'n5',
+          step: '05 · 归档',
+          title: '5. 归档收尾',
+          sub: '只收不发 · 收纳回执/凭证/剔除卡',
+          x: 1136, y: 374,
+          prev: '04 · 锁定版本并事务落盘',
+          next: '闭环完成',
+          codeLang: 'python',
+          summary: '将事务提交回执、首次提交凭证或被剔除的未知字段统一写入审计归档库，不再产出新卡，完成本次数据闭环。',
+          code: `await audit_archive.store(artifact)\nmetrics.inc("submission_loop_archived")`
+        }
+      ];
+
+      const EDGES = [
+        { from: 'fastapi', to: 'n1', dashed: true, type: 'vertical' },
+        { from: 'n1', to: 'n2', type: 'curve-up', accent: true },
+        { from: 'n2', to: 'n3', type: 'curve-down', accent: true },
+        { from: 'n1', to: 'n3', type: 'horizontal' },
+        { from: 'n3', to: 'n4', type: 'horizontal' },
+        { from: 'n4', to: 'n5', type: 'horizontal' }
+      ];
+
+      const CARD_TEMPLATES = {
+        raw_payload: {
+          templateId: 'raw_payload',
+          title: '原始请求体 RawPayload',
+          shortTitle: '原始请求体',
+          category: 'theme',
+          categoryLabel: '主题 · 原始载荷',
+          lang: 'json',
+          miniSnippet: 'q_score: "95", debug: true',
+          miniFields: [
+            { k: 'q_score', v: '"95"', cls: 'v-str' },
+            { k: 'debug', v: 'true', cls: 'v-bool' },
+            { k: 'name', v: '" 林小满 "', cls: 'v-str' }
+          ],
+          origin: '01 · 入口',
+          mdIntro: 'HTTP 入口刚刚解包得到的原始 JSON 请求体，尚未经过字段白名单与类型清洗。',
+          mdBullets: [
+            '<code>q_score</code> 当前是字符串 <code>"95"</code>，需要转成整数 <code>95</code>。',
+            '<code>student_name</code> 首尾带有多余空格 <code>" 林小满 "</code>。',
+            '<code>debug: true</code> 是前端调试残留的未知字段，规范化阶段会被剔除。'
+          ],
+          lines: [
+            { text: '{' },
+            { text: '  "form_id": "frm_2026_quiz",' },
+            { text: '  "student_name": " 林小满 ",', key: 'student_name' },
+            { text: '  "q_score": "95",', key: 'q_score' },
+            { text: '  "debug": true,', key: 'debug' },
+            { text: '  "request_key": "idem_7741a",' },
+            { text: '  "submitted_at": "2026-11-27T08:00:12Z",' },
+            { text: '  "client_ip": "10.24.8.19"' },
+            { text: '}' }
+          ],
+          defaultFocusKeys: ['student_name', 'q_score', 'debug']
+        },
+        first_submit_token: {
+          templateId: 'first_submit_token',
+          title: '首次提交凭证',
+          shortTitle: '首次提交凭证',
+          category: 'yellow',
+          categoryLabel: '黄 · 权限凭证',
+          lang: 'json',
+          miniSnippet: 'first_submit: true',
+          miniFields: [
+            { k: 'user', v: '"林小满"', cls: 'v-str' },
+            { k: 'first', v: 'true', cls: 'v-bool' },
+            { k: 'eligible', v: 'true', cls: 'v-bool' }
+          ],
+          origin: '02 · 判断首次提交与权限',
+          mdIntro: '由 02 节点核验身份与幂等键后签发的短凭证，出示原卡即可换取，不消耗原始请求体。',
+          mdBullets: [
+            '确认 <code>林小满</code> 具备提交权限，且本次请求属于首次提交。',
+            '可直接拖入 <code>05 · 归档</code> 作为审计留痕。'
+          ],
+          lines: [
+            { text: '{ "user": "林小满", "first_submit": true, "eligible": true }', key: 'eligible' }
+          ],
+          defaultFocusKeys: ['eligible']
+        },
+        normalized_row: {
+          templateId: 'normalized_row',
+          title: '标准化答案行',
+          shortTitle: '标准化答案行',
+          category: 'green',
+          categoryLabel: '绿 · 规范结果',
+          lang: 'json',
+          miniSnippet: 'q_score: 95 (int)',
+          miniFields: [
+            { k: 'q_score', v: '95', cls: 'v-num' },
+            { k: 'name', v: '"林小满"', cls: 'v-str' },
+            { k: 'schema', v: '"v3"', cls: 'v-str' }
+          ],
+          origin: '03 · 按字段定义规范化答案',
+          mdIntro: '通过 schema_v3 白名单清洗后的干净数据行，可直接进入数据库事务落盘。',
+          mdBullets: [
+            '<code>q_score</code> 已从字符串 <code>"95"</code> 转换为整数 <code>95</code>。',
+            '<code>student_name</code> 已去除首尾空格，未知字段 <code>debug</code> 不再存在。',
+            '下一步拖给 <code>04 · 锁定版本并事务落盘</code> 换取事务提交回执。'
+          ],
+          lines: [
+            { text: '{' },
+            { text: '  "form_id": "frm_2026_quiz",' },
+            { text: '  "student_name": "林小满",', key: 'student_name' },
+            { text: '  "q_score": 95,', key: 'q_score' },
+            { text: '  "schema_version": "v3",' },
+            { text: '  "submitted_at": "2026-11-27T08:00:12Z",' },
+            { text: '  "normalized": true' },
+            { text: '}' }
+          ],
+          defaultFocusKeys: ['student_name', 'q_score']
+        },
+        dropped_unknown: {
+          templateId: 'dropped_unknown',
+          title: '被剔除的未知字段',
+          shortTitle: '剔除未知字段',
+          category: 'red',
+          categoryLabel: '红 · 剔除记录',
+          lang: 'json',
+          miniSnippet: 'debug -> unknown_field',
+          miniFields: [
+            { k: 'field', v: '"debug"', cls: 'v-str' },
+            { k: 'value', v: 'true', cls: 'v-bool' },
+            { k: 'reason', v: 'unknown', cls: 'v-str' }
+          ],
+          origin: '03 · 按字段定义规范化答案',
+          mdIntro: '规范化阶段按白名单移除多余字段时生成的审计记录，避免未知字段静默丢失。',
+          mdBullets: [
+            '记录了被移除的字段名 <code>debug</code> 与原始值 <code>true</code>。',
+            '标明移除原因 <code>unknown_field</code>，可拖入 <code>05 · 归档</code> 留存。'
+          ],
+          lines: [
+            { text: '{' },
+            { text: '  "dropped_field": "debug",', key: 'dropped_field' },
+            { text: '  "original_value": true,', key: 'original_value' },
+            { text: '  "reason": "unknown_field"', key: 'reason' },
+            { text: '}' }
+          ],
+          defaultFocusKeys: ['dropped_field', 'original_value', 'reason']
+        },
+        tx_receipt: {
+          templateId: 'tx_receipt',
+          title: '事务提交回执',
+          shortTitle: '事务提交回执',
+          category: 'theme',
+          categoryLabel: '主题 · 事务回执',
+          lang: 'json',
+          miniSnippet: 'tx_id: "tx_90481"',
+          miniFields: [
+            { k: 'tx_id', v: '"tx_90481"', cls: 'v-str' },
+            { k: 'ver', v: '"v3"', cls: 'v-str' },
+            { k: 'status', v: '"committed"', cls: 'v-str' }
+          ],
+          origin: '04 · 锁定版本并事务落盘',
+          mdIntro: '数据库事务成功提交后返回的轻量回执，标记本次答卷已锁定 v3 版本安全落盘。',
+          mdBullets: [
+            '携带唯一事务号 <code>tx_90481</code> 与 <code>committed</code> 状态。',
+            '拖入 <code>05 · 归档</code> 即可完成整条代码流程闭环！'
+          ],
+          lines: [
+            { text: '{ "tx_id": "tx_90481", "version": "v3", "status": "committed" }', key: 'status' }
+          ],
+          defaultFocusKeys: ['status']
+        }
+      };
+
+      const TRADES = [
+        {
+          id: 'trade_show_auth',
+          nodeId: 'n2',
+          acceptsTemplates: ['raw_payload'],
+          mode: 'show', // 出示保留
+          iconType: 'eye',
+          badgeText: '出示核验 · 保留原卡',
+          ratioLabel: '出示保留 · 原卡飞回绳上 + 获得 1 张',
+          formula: '出示 → +1',
+          ctaLabel: '出示核验 · 领取黄卡',
+          summary: '仅查验学生提交资格与幂等键，确认后签发黄色「首次提交凭证」，原卡自动飞回挂绳保留。',
+          diffPills: [
+            { text: '核验 林小满', cls: 'accent-ok' },
+            { text: '原卡保留回绳', cls: '' }
+          ],
+          leftHighlights: {
+            student_name: { cls: 'hl-add', chip: '核验身份', chipCls: 'ok' }
+          },
+          leftFocusKeys: ['student_name', 'q_score'],
+          outputs: [
+            {
+              templateId: 'first_submit_token',
+              highlights: {
+                eligible: { cls: 'hl-add', chip: '首次且有权', chipCls: 'ok' }
+              },
+              focusKeys: ['eligible']
+            }
+          ]
+        },
+        {
+          id: 'trade_normalize',
+          nodeId: 'n3',
+          acceptsTemplates: ['raw_payload'],
+          mode: 'give', // 一张换多张
+          iconType: 'exchange',
+          badgeText: '一换二 · 规范化答案',
+          ratioLabel: '一张换两张 · 交出 1 张 → 获得 2 张',
+          formula: '1 换 2',
+          ctaLabel: '确认交易 · 换取 2 张卡',
+          summary: '将 q_score 从字符串 "95" 转为整数 95、清洗姓名空格，同时把未知字段 debug 单独拆成红色剔除卡。',
+          diffPills: [
+            { text: '"95" → 95 (int)', cls: 'accent-ok' },
+            { text: 'debug → 剔除卡', cls: 'accent-del' }
+          ],
+          leftHighlights: {
+            student_name: { cls: 'hl-change', chip: '含空格', chipCls: 'warn' },
+            q_score: { cls: 'hl-change', chip: 'string', chipCls: 'warn' },
+            debug: { cls: 'hl-remove', chip: '未知字段', chipCls: 'danger' }
+          },
+          leftFocusKeys: ['student_name', 'q_score', 'debug'],
+          outputs: [
+            {
+              templateId: 'normalized_row',
+              highlights: {
+                student_name: { cls: 'hl-add', chip: '已去空格', chipCls: 'ok' },
+                q_score: { cls: 'hl-add', chip: 'str → int', chipCls: 'ok' }
+              },
+              focusKeys: ['student_name', 'q_score']
+            },
+            {
+              templateId: 'dropped_unknown',
+              highlights: {
+                dropped_field: { cls: 'hl-remove', chip: '已移除', chipCls: 'danger' },
+                reason: { cls: 'hl-remove', chip: '未知字段已移除', chipCls: 'danger' }
+              },
+              focusKeys: ['dropped_field', 'original_value', 'reason']
+            }
+          ]
+        },
+        {
+          id: 'trade_commit',
+          nodeId: 'n4',
+          acceptsTemplates: ['normalized_row'],
+          mode: 'give', // 一换一
+          iconType: 'exchange',
+          badgeText: '一换一 · 事务落盘',
+          ratioLabel: '一换一 · 交出绿卡 → 获得主题色回执',
+          formula: '1 换 1',
+          ctaLabel: '确认落盘 · 换取回执',
+          summary: '锁定 schema_v3 并将标准化答案行写入事务，提交后返回主题色「事务提交回执」。',
+          diffPills: [
+            { text: '锁定 v3 写入', cls: 'accent-ok' },
+            { text: '产出 tx_90481', cls: '' }
+          ],
+          leftHighlights: {
+            q_score: { cls: 'hl-add', chip: '已规范 int', chipCls: 'ok' }
+          },
+          leftFocusKeys: ['student_name', 'q_score'],
+          outputs: [
+            {
+              templateId: 'tx_receipt',
+              highlights: {
+                status: { cls: 'hl-add', chip: '已提交落盘', chipCls: 'ok' }
+              },
+              focusKeys: ['status']
+            }
+          ]
+        },
+        {
+          id: 'trade_archive',
+          nodeId: 'n5',
+          acceptsTemplates: ['tx_receipt', 'first_submit_token', 'dropped_unknown'],
+          mode: 'archive', // 只收不发
+          iconType: 'archive',
+          badgeText: '只收不发 · 归档入库',
+          ratioLabel: '只收不发 · 交出 1 张 → 归档入库',
+          formula: '归档收录',
+          ctaLabel: '确认归档入库',
+          summary: '将卡片收入审计归档库，不再产出新卡，完成本次数据流转闭环。',
+          diffPills: [
+            { text: '审计留痕', cls: 'accent-ok' },
+            { text: '不再产出新卡', cls: '' }
+          ],
+          leftHighlights: {},
+          leftFocusKeys: null,
+          outputs: []
+        }
+      ];
+
+      /* =====================================================================
+         3. STATE & ROPE SPRING PHYSICS
+      ===================================================================== */
+      const state = {
+        cardMode: false,
+        selectedNodeId: 'n3',
+        explainOpen: false,
+        guideOpen: false,
+        panX: 0, panY: 0, zoom: 1,
+        nextCardUid: 1,
+        ejectedCards: [],
+        ropeCards: [],
+        emittedNodes: new Set(),
+        archivedCount: 0,
+        quest: { clip: false, show: false, norm: false, commit: false, archive: false },
+        activeTrade: null,
+        readerUid: null,
+        hoverCardUid: null,
+        dragging: null,
+        ropeCtrlX: 370,
+        ropeCtrlY: 70,
+        ropeVelX: 0,
+        ropeVelY: 0,
+        ropePulling: false,
+        ropeAnimId: null
+      };
+
+      const dom = {
+        viewport: document.getElementById('canvasViewport'),
+        world: document.getElementById('canvasWorld'),
+        edgesSvg: document.getElementById('edgesSvg'),
+        nodesLayer: document.getElementById('nodesLayer'),
+        ejectedLayer: document.getElementById('ejectedLayer'),
+        ropeStage: document.getElementById('ropeStage'),
+        ropePath: document.getElementById('ropePath'),
+        ropeHitPath: document.getElementById('ropeHitPath'),
+        ropePullBadge: document.getElementById('ropePullBadge'),
+        ropeEmptyHint: document.getElementById('ropeEmptyHint'),
+        ropeCardsLayer: document.getElementById('ropeCardsLayer'),
+        cardModeSwitch: document.getElementById('cardModeSwitch'),
+        cardSwitchTooltip: document.getElementById('cardSwitchTooltip'),
+        topCardToggleBtn: document.getElementById('topCardToggleBtn'),
+        topCardToggleText: document.getElementById('topCardToggleText'),
+        topResetBtn: document.getElementById('topResetBtn'),
+        resetDemoBtn: document.getElementById('resetDemoBtn'),
+        fitViewBtn: document.getElementById('fitViewBtn'),
+        guideToggleBtn: document.getElementById('guideToggleBtn'),
+        guideCard: document.getElementById('guideCard'),
+        guideCloseBtn: document.getElementById('guideCloseBtn'),
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        soundToggleText: document.getElementById('soundToggleText'),
+        soundIconOn: document.getElementById('soundIconOn'),
+        soundIconOff: document.getElementById('soundIconOff'),
+        statusHintBadge: document.getElementById('statusHintBadge'),
+        statusHintText: document.getElementById('statusHintText'),
+        hoverPopover: document.getElementById('hoverPopover'),
+        tradeBackdrop: document.getElementById('tradeBackdrop'),
+        tradePopover: document.getElementById('tradePopover'),
+        readerBackdrop: document.getElementById('readerBackdrop'),
+        readerModal: document.getElementById('readerModal'),
+        zoomOutBtn: document.getElementById('zoomOutBtn'),
+        zoomInBtn: document.getElementById('zoomInBtn'),
+        zoomLabel: document.getElementById('zoomLabel'),
+        bottomPillText: document.getElementById('bottomPillText'),
+        toggleExplainBtn: document.getElementById('toggleExplainBtn'),
+        explainDrawer: document.getElementById('explainDrawer'),
+        explainTitle: document.getElementById('explainTitle'),
+        explainBody: document.getElementById('explainBody'),
+        explainCloseBtn: document.getElementById('explainCloseBtn'),
+        toast: document.getElementById('toast'),
+        qStepClip: document.getElementById('qStepClip'),
+        qStepShow: document.getElementById('qStepShow'),
+        qStepNorm: document.getElementById('qStepNorm'),
+        qStepCommit: document.getElementById('qStepCommit'),
+        qStepArchive: document.getElementById('qStepArchive')
+      };
+
+      /* =====================================================================
+         4. UTILITIES: SYNTAX HIGHLIGHT, COPY, PARTICLES, ROPE PHYSICS
+      ===================================================================== */
+      function escapeHtml(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function highlightJsonLine(line) {
+        const escaped = escapeHtml(line);
+        return escaped.replace(
+          /(&quot;|")([^"]*?)(&quot;|")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?)|([{}[\],:])/g,
+          (match, q1, inner, q2, colon, boolVal, nullVal, numVal, punc) => {
+            if (q1) {
+              if (colon) return `<span class="tok-key">"${inner}"</span><span class="tok-punc">${colon}</span>`;
+              return `<span class="tok-str">"${inner}"</span>`;
+            }
+            if (boolVal) return `<span class="tok-bool">${boolVal}</span>`;
+            if (nullVal) return `<span class="tok-null">${nullVal}</span>`;
+            if (numVal) return `<span class="tok-num">${numVal}</span>`;
+            if (punc) return `<span class="tok-punc">${punc}</span>`;
+            return match;
+          }
+        );
+      }
+
+      function highlightPythonLine(line) {
+        if (line.trim().startsWith('#')) return `<span class="tok-cmt">${escapeHtml(line)}</span>`;
+        return escapeHtml(line).replace(
+          /("[^"]*")|\b(async|def|return|await|if|with|as|assert|not|True|False|None)\b|\b([a-zA-Z_][a-zA-Z0-9_]*)(?=\()|\b(\d+)\b/g,
+          (m, str, kw, fn, num) => {
+            if (str) return `<span class="tok-str">${str}</span>`;
+            if (kw) return `<span class="tok-kw">${kw}</span>`;
+            if (fn) return `<span class="tok-fn">${fn}</span>`;
+            if (num) return `<span class="tok-num">${num}</span>`;
+            return m;
+          }
+        );
+      }
+
+      function getRawCardText(tpl) {
+        return tpl.lines.map((l) => l.text).join('\n');
+      }
+
+      async function copyText(text, btnEl) {
+        let ok = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          }
+        } catch (_) { ok = false; }
+        if (!ok) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (_) { ok = false; }
+        }
+        if (btnEl) {
+          const prev = btnEl.innerHTML;
+          btnEl.classList.add('copied');
+          btnEl.innerHTML = '已复制 ✓';
+          setTimeout(() => { btnEl.classList.remove('copied'); btnEl.innerHTML = prev; }, 1400);
+        }
+        showToast(ok ? '已复制代码到剪贴板' : '复制受限，可直接选中文本复制');
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        dom.toast.textContent = msg;
+        dom.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => dom.toast.classList.remove('show'), 2500);
+      }
+
+      function spawnParticles(cx, cy, colors = ['#1f5c3a', '#22c55e', '#f59e0b']) {
+        const count = 12;
+        for (let i = 0; i < count; i++) {
+          const p = document.createElement('div');
+          p.className = 'fx-particle';
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+          const dist = 28 + Math.random() * 36;
+          p.style.left = `${cx}px`;
+          p.style.top = `${cy}px`;
+          p.style.background = colors[i % colors.length];
+          p.style.setProperty('--dx', `${(Math.cos(angle) * dist).toFixed(1)}px`);
+          p.style.setProperty('--dy', `${(Math.sin(angle) * dist).toFixed(1)}px`);
+          document.body.appendChild(p);
+          setTimeout(() => p.remove(), 680);
+        }
+      }
+
+      function updateQuestHud() {
+        dom.qStepClip.classList.toggle('done', state.quest.clip);
+        dom.qStepShow.classList.toggle('done', state.quest.show);
+        dom.qStepNorm.classList.toggle('done', state.quest.norm);
+        dom.qStepCommit.classList.toggle('done', state.quest.commit);
+        dom.qStepArchive.classList.toggle('done', state.quest.archive);
+      }
+
+      /* 2D Elastic Slingshot Rope & Airborne Card Physics Engine */
+      function getRestSag() {
+        return 68 + Math.min(14, state.ropeCards.filter((c) => !c.airborne).length * 3.5);
+      }
+
+      function updateRopeSvgPath() {
+        const d = `M 18 16 Q ${state.ropeCtrlX.toFixed(2)} ${state.ropeCtrlY.toFixed(2)} 722 16`;
+        dom.ropePath.setAttribute('d', d);
+        if (dom.ropeHitPath) dom.ropeHitPath.setAttribute('d', d);
+      }
+
+      function ensurePhysicsLoop() {
+        if (state.ropeAnimId) return;
+        function step() {
+          const targetX = 370;
+          const targetY = getRestSag();
+          let anyActive = false;
+
+          if (!state.ropePulling) {
+            const fx = (targetX - state.ropeCtrlX) * 0.2;
+            const fy = (targetY - state.ropeCtrlY) * 0.22;
+            state.ropeVelX = (state.ropeVelX + fx) * 0.8;
+            state.ropeVelY = (state.ropeVelY + fy) * 0.81;
+            state.ropeCtrlX += state.ropeVelX;
+            state.ropeCtrlY += state.ropeVelY;
+            if (
+              Math.abs(state.ropeVelX) > 0.08 ||
+              Math.abs(state.ropeVelY) > 0.08 ||
+              Math.abs(targetX - state.ropeCtrlX) > 0.15 ||
+              Math.abs(targetY - state.ropeCtrlY) > 0.15
+            ) {
+              anyActive = true;
+            } else {
+              state.ropeCtrlX = targetX;
+              state.ropeCtrlY = targetY;
+              state.ropeVelX = 0;
+              state.ropeVelY = 0;
+            }
+            updateRopeSvgPath();
+          } else {
+            anyActive = true;
+          }
+
+          const ropeRect = dom.ropeStage.getBoundingClientRect();
+          const w = ropeRect.width || 740;
+          for (const rc of state.ropeCards) {
+            if (!rc.airborne) continue;
+            anyActive = true;
+            rc.vy += 0.44;
+            rc.px += rc.vx;
+            rc.py += rc.vy;
+            rc.rot += rc.omega;
+
+            const minX = w * 0.08;
+            const maxX = w * 0.92;
+            if (rc.px < minX) { rc.px = minX; rc.vx = Math.abs(rc.vx) * 0.6; }
+            if (rc.px > maxX) { rc.px = maxX; rc.vx = -Math.abs(rc.vx) * 0.6; }
+
+            const landingT = Math.max(0.08, Math.min(0.92, rc.px / w));
+            const ropePt = getRopePoint(landingT);
+            if (rc.vy > 0 && rc.py >= ropePt.y + 4) {
+              rc.airborne = false;
+              rc.t = landingT;
+              rc.justClipped = true;
+              SoundFX.clipSnap();
+              state.ropeVelY += Math.min(18, rc.vy * 1.15);
+              spawnParticles(
+                ropeRect.left + ropePt.x,
+                ropeRect.top + ropePt.y + 4,
+                ['#d4a373', '#1f5c3a', '#82b597']
+              );
+              const el = dom.ropeCardsLayer.querySelector(`[data-rope-uid="${rc.uid}"]`);
+              if (el) {
+                el.classList.remove('airborne');
+                el.classList.add('just-clipped');
+                setTimeout(() => el.classList.remove('just-clipped'), 780);
+              }
+            }
+          }
+
+          updateHangingCardPositionsOnly();
+
+          if (anyActive) {
+            state.ropeAnimId = requestAnimationFrame(step);
+          } else {
+            state.ropeAnimId = null;
+          }
+        }
+        state.ropeAnimId = requestAnimationFrame(step);
+      }
+
+      function triggerRopeBounce(impulseY = 15, impulseX = 0) {
+        state.ropeVelY += impulseY;
+        state.ropeVelX += impulseX;
+        ensurePhysicsLoop();
+      }
+
+      function launchCardsFromSlingshot(pullDepth, pullNormX) {
+        const grounded = state.ropeCards.filter((c) => !c.airborne);
+        if (grounded.length === 0) return;
+        const ropeRect = dom.ropeStage.getBoundingClientRect();
+        grounded.forEach((rc, idx) => {
+          const pt = getRopePoint(rc.t);
+          const distFromPull = Math.abs(rc.t - pullNormX);
+          const proximity = Math.max(0.58, 1.15 - distFromPull * 0.9);
+          rc.airborne = true;
+          rc.px = pt.x;
+          rc.py = pt.y + 6;
+          rc.vx = (rc.t - pullNormX) * 4.2 + (Math.random() - 0.5) * 1.6;
+          rc.vy = -(7.8 + pullDepth * 0.145) * proximity;
+          rc.rot = pt.angleDeg;
+          rc.omega = (rc.vx >= 0 ? 1 : -1) * (6 + Math.random() * 6);
+          const el = dom.ropeCardsLayer.querySelector(`[data-rope-uid="${rc.uid}"]`);
+          if (el) {
+            el.classList.remove('just-clipped');
+            el.classList.add('airborne');
+          }
+          SoundFX.launchWhoosh(idx * 0.045);
+          spawnParticles(ropeRect.left + pt.x, ropeRect.top + pt.y + 8, ['#22c55e', '#f59e0b', '#1f5c3a']);
+        });
+        showToast('咻——卡片被弹上天啦，马上落回挂绳！');
+      }
+
+      function getRopePoint(t) {
+        const clamped = Math.max(0.08, Math.min(0.92, t));
+        const rect = dom.ropeStage.getBoundingClientRect();
+        const w = rect.width || 740;
+        const x0 = (18 / 740) * w;
+        const x1 = (state.ropeCtrlX / 740) * w;
+        const x2 = (722 / 740) * w;
+        const y0 = 16, y1 = state.ropeCtrlY, y2 = 16;
+        const u = 1 - clamped;
+        const x = u * u * x0 + 2 * u * clamped * x1 + clamped * clamped * x2;
+        const y = u * u * y0 + 2 * u * clamped * y1 + clamped * clamped * y2;
+        const dx = 2 * u * (x1 - x0) + 2 * clamped * (x2 - x1);
+        const dy = 2 * u * (y1 - y0) + 2 * clamped * (y2 - y1);
+        const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        return { x, y, angleDeg: Math.max(-18, Math.min(18, angleDeg * 0.78)) };
+      }
+
+      function updateHangingCardPositionsOnly() {
+        dom.ropeCardsLayer.querySelectorAll('.hanging-card').forEach((el) => {
+          const rc = state.ropeCards.find((c) => c.uid === el.dataset.ropeUid);
+          if (!rc) return;
+          if (rc.airborne) {
+            el.style.left = `${rc.px}px`;
+            el.style.top = `${rc.py}px`;
+            el.style.transform = `translate(-50%, 0) rotate(${rc.rot.toFixed(1)}deg) scale(1.06)`;
+            return;
+          }
+          const pt = getRopePoint(rc.t);
+          el.style.left = `${pt.x}px`;
+          el.style.top = `${pt.y + 8}px`;
+          el.style.setProperty('--tilt', `${pt.angleDeg.toFixed(2)}deg`);
+          if (!el.classList.contains('just-clipped')) {
+            el.style.transform = `translate(-50%, 0) rotate(${pt.angleDeg.toFixed(2)}deg)`;
+          }
+        });
+      }
+
+      function findOpenRopeSlot(preferredT = 0.28) {
+        const occupied = state.ropeCards.map((c) => c.t);
+        const candidates = [preferredT, 0.34, 0.52, 0.7, 0.18, 0.82, 0.44, 0.62];
+        for (const cand of candidates) {
+          if (occupied.every((o) => Math.abs(o - cand) > 0.16)) return cand;
+        }
+        return Math.min(0.88, Math.max(0.12, preferredT + occupied.length * 0.1));
+      }
+
+      /* =====================================================================
+         5. RENDER CANVAS: NODES, EDGES, EJECTED & ROPE CARDS
+      ===================================================================== */
+      function renderEdges() {
+        const nodeMap = Object.fromEntries(NODES.map((n) => [n.id, n]));
+        let svgHtml = `
+          <defs>
+            <marker id="arrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b7c6be"/>
+            </marker>
+            <marker id="arrowAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1f5c3a"/>
+            </marker>
+          </defs>
+        `;
+        for (const edge of EDGES) {
+          const from = nodeMap[edge.from];
+          const to = nodeMap[edge.to];
+          const fw = 224;
+          const fh = from.type === 'lib' ? 56 : 78;
+          const th = to.type === 'lib' ? 56 : 78;
+          let d = '';
+          if (edge.type === 'vertical') {
+            d = `M ${from.x + fw / 2} ${from.y + fh} L ${to.x + fw / 2} ${to.y - 4}`;
+          } else if (edge.type === 'horizontal') {
+            d = `M ${from.x + fw} ${from.y + fh / 2} L ${to.x - 4} ${to.y + th / 2}`;
+          } else if (edge.type === 'curve-up') {
+            const x1 = from.x + fw * 0.76, y1 = from.y;
+            const x2 = to.x + fw * 0.34, y2 = to.y + th + 4;
+            d = `M ${x1} ${y1} C ${x1} ${y1 - 82}, ${x2} ${y2 + 62}, ${x2} ${y2}`;
+          } else if (edge.type === 'curve-down') {
+            const x1 = from.x + fw * 0.66, y1 = from.y + th;
+            const x2 = to.x + fw * 0.24, y2 = to.y - 4;
+            d = `M ${x1} ${y1} C ${x1} ${y1 + 62}, ${x2} ${y2 - 82}, ${x2} ${y2}`;
+          }
+          const stroke = edge.accent ? '#1f5c3a' : '#c4d2ca';
+          const sw = edge.accent ? 2.1 : 1.5;
+          const dash = edge.dashed ? 'stroke-dasharray="4 4"' : '';
+          const marker = edge.accent ? 'url(#arrowAccent)' : 'url(#arrowMuted)';
+          svgHtml += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" ${dash} marker-end="${marker}" stroke-linecap="round"/>`;
+        }
+        dom.edgesSvg.innerHTML = svgHtml;
+      }
+
+      function getTradeIconSvg(iconType) {
+        if (iconType === 'eye') {
+          return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+        }
+        if (iconType === 'archive') {
+          return `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`;
+        }
+        return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`;
+      }
+
+      function renderNodes() {
+        dom.nodesLayer.innerHTML = '';
+        for (const node of NODES) {
+          const el = document.createElement('div');
+          el.className = 'flow-node' + (node.type === 'lib' ? ' lib-node' : '') + (state.selectedNodeId === node.id ? ' selected' : '');
+          el.dataset.nodeId = node.id;
+          el.style.left = `${node.x}px`;
+          el.style.top = `${node.y}px`;
+
+          const archivePill = (node.id === 'n5' && state.archivedCount > 0)
+            ? `<span class="node-archive-count">已归档 ${state.archivedCount}</span>`
+            : '';
+
+          let emitHtml = '';
+          if (node.emits) {
+            const hasEmitted = state.emittedNodes.has(node.id);
+            emitHtml = `
+              <div class="node-dispenser-wrap">
+                <button type="button" class="node-emit-btn ${hasEmitted ? 'emitted' : ''}" data-emit-node="${node.id}" title="拉动侧边拉环，吐出原始请求体">
+                  <span class="dispenser-slot" aria-hidden="true">
+                    <span class="dispenser-mini-card"></span>
+                  </span>
+                  <span class="dispenser-label">${hasEmitted ? '再出卡' : '吐卡'}</span>
+                  <span class="dispenser-ring" aria-hidden="true"></span>
+                </button>
+              </div>
+            `;
+          }
+
+          const tradeIndHtml = `
+            <div class="trade-indicator" data-trade-indicator="${node.id}">
+              <span class="trade-icon-ring" data-trade-icon-ring="${node.id}"></span>
+              <span class="trade-indicator-text">可交易</span>
+            </div>
+          `;
+
+          el.innerHTML = `
+            ${emitHtml}${tradeIndHtml}
+            <div class="node-step"><span>${escapeHtml(node.step)}</span>${archivePill}</div>
+            <div class="node-title">${escapeHtml(node.title)}</div>
+            ${node.sub ? `<div class="node-sub">${escapeHtml(node.sub)}</div>` : ''}
+          `;
+          dom.nodesLayer.appendChild(el);
+        }
+      }
+
+      function renderEjectedCards() {
+        dom.ejectedLayer.innerHTML = '';
+        if (!state.cardMode) return;
+        for (const ec of state.ejectedCards) {
+          const tpl = CARD_TEMPLATES[ec.templateId];
+          const el = document.createElement('div');
+          el.className = `ejected-card cat-${tpl.category}`;
+          el.dataset.ejectedUid = ec.uid;
+          el.style.left = `${ec.x}px`;
+          el.style.top = `${ec.y}px`;
+          const fieldsHtml = (tpl.miniFields || [])
+            .map((f) => `<div class="mini-field-row"><span class="mini-k">${escapeHtml(f.k)}:</span><span class="mini-v ${f.cls || ''}">${escapeHtml(f.v)}</span></div>`)
+            .join('');
+          el.innerHTML = `
+            <button type="button" class="quick-clip-btn" data-quick-clip="${ec.uid}" title="一键挂到上方绳子">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m18 15-6-6-6 6"/></svg>
+              <span>挂绳</span>
+            </button>
+            <div class="hanging-card-head">
+              <span class="hanging-card-dot"></span>
+              <span class="hanging-card-title">${escapeHtml(tpl.shortTitle)}</span>
+            </div>
+            <div class="mini-fields">${fieldsHtml}</div>
+            <div style="padding: 0 7px 6px;">
+              <div class="ejected-pickup-pill" style="margin-top:0;font-size:9.5px;padding:1.5px 6px;">
+                <span>拖上挂绳</span>
+              </div>
+            </div>
+          `;
+          dom.ejectedLayer.appendChild(el);
+        }
+      }
+
+      function renderRopeCards() {
+        dom.ropeCardsLayer.innerHTML = '';
+        dom.ropeEmptyHint.classList.toggle('hidden', state.ropeCards.length > 0);
+        for (const rc of state.ropeCards) {
+          const tpl = CARD_TEMPLATES[rc.templateId];
+          const pt = getRopePoint(rc.t);
+          const el = document.createElement('div');
+          el.className = `hanging-card cat-${tpl.category}` + (rc.justClipped ? ' just-clipped' : '');
+          el.dataset.ropeUid = rc.uid;
+          el.style.left = `${pt.x}px`;
+          el.style.top = `${pt.y + 8}px`;
+          el.style.setProperty('--tilt', `${pt.angleDeg.toFixed(2)}deg`);
+          el.style.transform = `translate(-50%, 0) rotate(${pt.angleDeg.toFixed(2)}deg)`;
+
+          const fieldsHtml = (tpl.miniFields || [])
+            .map((f) => `<div class="mini-field-row"><span class="mini-k">${escapeHtml(f.k)}:</span><span class="mini-v ${f.cls || ''}">${escapeHtml(f.v)}</span></div>`)
+            .join('');
+          el.innerHTML = `
+            <div class="bead-hook" aria-hidden="true"></div>
+            <div class="hanging-card-head">
+              <span class="hanging-card-dot"></span>
+              <span class="hanging-card-title">${escapeHtml(tpl.shortTitle)}</span>
+            </div>
+            <div class="mini-fields">${fieldsHtml}</div>
+          `;
+          dom.ropeCardsLayer.appendChild(el);
+        }
+        state.ropeCards.forEach((c) => { c.justClipped = false; });
+      }
+
+      function applyWorldTransform() {
+        dom.world.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+        dom.zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+      }
+
+      function fitView() {
+        const vw = dom.viewport.clientWidth;
+        const vh = dom.viewport.clientHeight;
+        const contentW = 1380;
+        const contentH = 340;
+        const padX = Math.max(72, vw * 0.06);
+        const padTop = state.cardMode ? 156 : 92;
+        const padBottom = 74;
+        const availW = Math.max(300, vw - padX * 2);
+        const availH = Math.max(220, vh - padTop - padBottom);
+        const scale = Math.max(0.55, Math.min(1.06, Math.min(availW / contentW, availH / contentH)));
+        state.zoom = scale;
+        state.panX = (vw - contentW * scale) / 2 + 12 * scale;
+        state.panY = padTop + (availH - contentH * scale) / 2 - 185 * scale;
+        applyWorldTransform();
+      }
+
+      function updateSelectionUI() {
+        const node = NODES.find((n) => n.id === state.selectedNodeId) || NODES[3];
+        document.querySelectorAll('.flow-node').forEach((el) => {
+          el.classList.toggle('selected', el.dataset.nodeId === node.id);
+        });
+        const parts = [];
+        if (node.prev) parts.push(`来自 ${node.prev}`);
+        if (node.next) parts.push(`通向 ${node.next}`);
+        dom.bottomPillText.innerHTML = parts.length
+          ? `${escapeHtml(parts[0])}${parts[1] ? ' · ' + escapeHtml(parts[1]) : ''}`
+          : `当前节点：<strong>${escapeHtml(node.title)}</strong>`;
+
+        dom.explainTitle.textContent = `${node.step} · ${node.title}`;
+        const codeHtml = node.code
+          .split('\n')
+          .map((line) => `<div class="code-line"><span class="code-line-text">${highlightPythonLine(line)}</span></div>`)
+          .join('');
+        dom.explainBody.innerHTML = `
+          <div>${escapeHtml(node.summary)}</div>
+          <div class="explain-code-wrap"><div class="code-surface">${codeHtml}</div></div>
+        `;
+      }
+
+      /* =====================================================================
+         6. CARD MODE, EMITTING & CLIPPING TO ROPE
+      ===================================================================== */
+      function setCardMode(enabled) {
+        state.cardMode = enabled;
+        SoundFX.toggle(enabled);
+        document.body.classList.toggle('card-mode-on', enabled);
+        dom.ropeStage.classList.toggle('open', enabled);
+        dom.cardModeSwitch.classList.toggle('active', enabled);
+        dom.cardModeSwitch.classList.remove('pulse-attention');
+        dom.cardModeSwitch.setAttribute('aria-pressed', String(enabled));
+        dom.cardSwitchTooltip.textContent = enabled ? '关闭卡片模式（回归纯净节点图）' : '打开卡片挂绳模式';
+        dom.topCardToggleText.textContent = enabled ? '关闭卡片模式' : '开启卡片模式';
+        dom.statusHintBadge.classList.toggle('card-active', enabled);
+        dom.statusHintText.textContent = enabled
+          ? '拉动 01 外部拉环出卡 → 挂绳（可下拉绳子弹射卡片！）→ 拖给节点交易'
+          : '打开左侧卡片开关，体验数据卡交易闭环';
+
+        hideHoverPopover();
+        if (!enabled) {
+          closeTradePreview(false);
+          closeCardReader();
+        } else {
+          setTimeout(() => triggerRopeBounce(10), 180);
+        }
+        renderEjectedCards();
+        renderRopeCards();
+        fitView();
+      }
+
+      function emitCardFromNode(nodeId) {
+        const node = NODES.find((n) => n.id === nodeId);
+        if (!node || !node.emits) return;
+
+        if (state.ejectedCards.some((c) => c.sourceNodeId === nodeId)) {
+          SoundFX.bounceBack();
+          showToast('节点旁已有一张待挂绳的卡片，拖到上方绳子或点「挂绳」');
+          return;
+        }
+
+        SoundFX.leverPull();
+        setTimeout(() => SoundFX.squeeze(), 45);
+        const nodeEl = dom.nodesLayer.querySelector(`[data-node-id="${nodeId}"]`);
+        if (nodeEl) {
+          nodeEl.classList.remove('squeezing');
+          void nodeEl.offsetWidth;
+          nodeEl.classList.add('squeezing');
+          const r = nodeEl.getBoundingClientRect();
+          spawnParticles(r.left - 18, r.top + r.height / 2, ['#c68b59', '#1f5c3a', '#76b08e']);
+        }
+
+        state.emittedNodes.add(nodeId);
+        const emitBtn = dom.nodesLayer.querySelector(`[data-emit-node="${nodeId}"]`);
+        if (emitBtn) {
+          emitBtn.classList.add('emitted', 'pulling');
+          setTimeout(() => emitBtn.classList.remove('pulling'), 220);
+          const lbl = emitBtn.querySelector('.dispenser-label');
+          if (lbl) lbl.textContent = '再出卡';
+        }
+
+        const uid = `card_${state.nextCardUid++}`;
+        state.ejectedCards.push({
+          uid,
+          templateId: node.emits,
+          sourceNodeId: nodeId,
+          x: node.x + 24,
+          y: node.y + 94
+        });
+        renderEjectedCards();
+        showToast('「原始请求体 RawPayload」已弹出！拖到上方挂绳或点右上角「挂绳」');
+      }
+
+      function clipCardToRope(uid, templateId, targetT, startRect) {
+        const tpl = CARD_TEMPLATES[templateId];
+        const ropeRect = dom.ropeStage.getBoundingClientRect();
+        const pt = getRopePoint(targetT);
+        const endX = ropeRect.left + pt.x;
+        const endY = ropeRect.top + pt.y + 28;
+
+        const finishClip = () => {
+          SoundFX.clipSnap();
+          state.ropeCards.push({ uid, templateId, t: targetT, justClipped: true });
+          state.quest.clip = true;
+          updateQuestHud();
+          renderRopeCards();
+          triggerRopeBounce(16);
+          spawnParticles(endX, ropeRect.top + pt.y + 4, ['#d4a373', '#1f5c3a', '#82b597']);
+        };
+
+        if (startRect) {
+          SoundFX.pickup();
+          const ghost = createGhostCard(tpl, startRect.left + startRect.width / 2, startRect.top + startRect.height / 2);
+          document.body.appendChild(ghost);
+          requestAnimationFrame(() => {
+            ghost.classList.add('returning');
+            ghost.style.left = `${endX}px`;
+            ghost.style.top = `${endY}px`;
+          });
+          setTimeout(() => {
+            ghost.remove();
+            finishClip();
+          }, 340);
+        } else {
+          finishClip();
+        }
+      }
+
+      function quickClipEjectedCard(uid) {
+        const idx = state.ejectedCards.findIndex((c) => c.uid === uid);
+        if (idx === -1) return;
+        const ec = state.ejectedCards[idx];
+        const cardEl = dom.ejectedLayer.querySelector(`[data-ejected-uid="${uid}"]`);
+        const startRect = cardEl ? cardEl.getBoundingClientRect() : null;
+        state.ejectedCards.splice(idx, 1);
+        renderEjectedCards();
+        clipCardToRope(ec.uid, ec.templateId, findOpenRopeSlot(0.28), startRect);
+        showToast('咔嗒！木夹已夹上挂绳，拖向 02（出示）或 03（一换二）试试');
+      }
+
+      function createGhostCard(tpl, cx, cy) {
+        const ghost = document.createElement('div');
+        ghost.className = `drag-ghost cat-${tpl.category}`;
+        ghost.style.left = `${cx}px`;
+        ghost.style.top = `${cy}px`;
+        const fieldsHtml = (tpl.miniFields || [])
+          .map((f) => `<div class="mini-field-row"><span class="mini-k">${escapeHtml(f.k)}:</span><span class="mini-v ${f.cls || ''}">${escapeHtml(f.v)}</span></div>`)
+          .join('');
+        ghost.innerHTML = `
+          <div class="hanging-card-head">
+            <span class="hanging-card-dot"></span>
+            <span class="hanging-card-title">${escapeHtml(tpl.shortTitle)}</span>
+          </div>
+          <div class="mini-fields">${fieldsHtml}</div>
+        `;
+        return ghost;
+      }
+
+      /* =====================================================================
+         7. HOVER SUMMARY POPOVER & FOUR-COLOR MARKDOWN READER
+      ===================================================================== */
+      let hoverHideTimer = null;
+
+      function showHoverPopover(cardUid, anchorEl) {
+        if (state.dragging || state.activeTrade || state.readerUid) return;
+        const rc = state.ropeCards.find((c) => c.uid === cardUid);
+        if (!rc) return;
+        clearTimeout(hoverHideTimer);
+        state.hoverCardUid = cardUid;
+
+        const tpl = CARD_TEMPLATES[rc.templateId];
+        const isLong = tpl.lines.length > 5;
+        const previewLines = isLong ? selectFocusedLines(tpl, tpl.defaultFocusKeys) : tpl.lines;
+        const codeHtml = previewLines
+          .map((l) => `<div class="code-line"><span class="code-line-text">${highlightJsonLine(l.text)}</span></div>`)
+          .join('');
+
+        dom.hoverPopover.className = `hover-popover cat-${tpl.category} visible`;
+        dom.hoverPopover.innerHTML = `
+          <div class="hover-popover-head">
+            <div class="hover-popover-title-wrap">
+              <span class="hover-popover-dot"></span>
+              <span class="hover-popover-title">${escapeHtml(tpl.title)}</span>
+            </div>
+            <div class="hover-popover-meta">
+              <span class="lang-badge">${escapeHtml(tpl.lang)}</span>
+              <button type="button" class="copy-btn" data-open-reader="${rc.uid}">阅读</button>
+              <button type="button" class="copy-btn" data-copy-tpl="${tpl.templateId}">复制</button>
+            </div>
+          </div>
+          <div class="code-surface">${codeHtml}</div>
+          <div class="hover-popover-foot">
+            <span>点击卡片打开 Markdown 阅读窗</span>
+            <span>向下拖给节点交易</span>
+          </div>
+        `;
+
+        const rect = anchorEl.getBoundingClientRect();
+        const popW = 296;
+        let left = rect.left + rect.width / 2 - popW / 2;
+        left = Math.max(12, Math.min(window.innerWidth - popW - 12, left));
+        dom.hoverPopover.style.left = `${left}px`;
+        dom.hoverPopover.style.top = `${rect.bottom + 10}px`;
+      }
+
+      function scheduleHideHoverPopover() {
+        clearTimeout(hoverHideTimer);
+        hoverHideTimer = setTimeout(hideHoverPopover, 160);
+      }
+
+      function hideHoverPopover() {
+        clearTimeout(hoverHideTimer);
+        state.hoverCardUid = null;
+        dom.hoverPopover.classList.remove('visible');
+      }
+
+      function openCardReader(cardUid) {
+        const rc = state.ropeCards.find((c) => c.uid === cardUid) || state.ropeCards[0];
+        if (!rc) return;
+        hideHoverPopover();
+        SoundFX.pageOpen();
+        state.readerUid = rc.uid;
+        renderCardReader();
+        dom.readerBackdrop.classList.add('open');
+        dom.readerModal.classList.add('open');
+      }
+
+      function renderCardReader() {
+        const rc = state.ropeCards.find((c) => c.uid === state.readerUid);
+        if (!rc) { closeCardReader(); return; }
+        const tpl = CARD_TEMPLATES[rc.templateId];
+        dom.readerModal.className = `reader-modal cat-${tpl.category} open`;
+
+        const tabsHtml = state.ropeCards.map((c) => {
+          const ct = CARD_TEMPLATES[c.templateId];
+          return `<button type="button" class="reader-tab cat-${ct.category} ${c.uid === rc.uid ? 'active' : ''}" data-reader-tab="${c.uid}">${escapeHtml(ct.shortTitle)}</button>`;
+        }).join('');
+
+        const fullCodeHtml = tpl.lines
+          .map((l) => `<div class="code-line"><span class="code-line-text">${highlightJsonLine(l.text)}</span></div>`)
+          .join('');
+
+        dom.readerModal.innerHTML = `
+          <div class="reader-top-strip"></div>
+          <div class="reader-tabs">
+            ${tabsHtml}
+            <div style="flex:1"></div>
+            <button type="button" class="trade-close-x dark" id="readerCloseBtn" aria-label="关闭阅读窗">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+          <div class="reader-body">
+            <div class="reader-md">
+              <h3>
+                <span>${escapeHtml(tpl.title)}</span>
+                <span class="data-card-cat">${escapeHtml(tpl.categoryLabel)}</span>
+              </h3>
+              <p><strong>产出节点：</strong>${escapeHtml(tpl.origin)} · ${escapeHtml(tpl.mdIntro)}</p>
+              <ul>${tpl.mdBullets.map((b) => `<li>${b}</li>`).join('')}</ul>
+            </div>
+            <div class="data-card-box cat-${tpl.category}">
+              <div class="data-card-header">
+                <div class="data-card-title-group">
+                  <span class="data-card-dot"></span>
+                  <span class="data-card-name">完整只读载荷（${tpl.lines.length} 行）</span>
+                </div>
+                <div class="data-card-actions">
+                  <span class="lang-badge">${escapeHtml(tpl.lang)}</span>
+                  <button type="button" class="copy-btn" data-copy-tpl="${tpl.templateId}">一键复制</button>
+                </div>
+              </div>
+              <div class="code-surface">${fullCodeHtml}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function closeCardReader() {
+        state.readerUid = null;
+        dom.readerBackdrop.classList.remove('open');
+        dom.readerModal.classList.remove('open');
+      }
+
+      /* =====================================================================
+         8. DRAGGING: BOTH GROUND CARDS (ONTO ROPE) & ROPE CARDS (ALONG ROPE / TO NODES)
+      ===================================================================== */
+      function getEligibleTradesForTemplate(templateId) {
+        return TRADES.filter((tr) => tr.acceptsTemplates.includes(templateId));
+      }
+
+      function highlightEligibleNodes(templateId, hoveredNodeId) {
+        const eligible = getEligibleTradesForTemplate(templateId);
+        const map = Object.fromEntries(eligible.map((tr) => [tr.nodeId, tr]));
+        document.querySelectorAll('.flow-node').forEach((el) => {
+          const nid = el.dataset.nodeId;
+          const tr = map[nid];
+          el.classList.toggle('trade-eligible', Boolean(tr));
+          el.classList.toggle('mode-show', Boolean(tr && tr.mode === 'show'));
+          el.classList.toggle('trade-hover', Boolean(tr && hoveredNodeId === nid));
+          const ring = el.querySelector(`[data-trade-icon-ring="${nid}"]`);
+          const indText = el.querySelector('.trade-indicator-text');
+          if (tr && ring && indText) {
+            ring.innerHTML = getTradeIconSvg(tr.iconType);
+            ring.className = 'trade-icon-ring ' + (tr.iconType === 'eye' ? 'anim-eye' : tr.iconType === 'archive' ? 'anim-bounce' : 'anim-spin');
+            indText.textContent = hoveredNodeId === nid ? '松手预览交易' : tr.badgeText;
+          }
+        });
+      }
+
+      function clearEligibleNodeHighlights() {
+        document.querySelectorAll('.flow-node').forEach((el) => {
+          el.classList.remove('trade-eligible', 'trade-hover', 'mode-show');
+        });
+      }
+
+      function hitTestNode(clientX, clientY) {
+        const pad = 14;
+        for (const el of document.querySelectorAll('.flow-node')) {
+          const r = el.getBoundingClientRect();
+          if (clientX >= r.left - pad && clientX <= r.right + pad && clientY >= r.top - pad && clientY <= r.bottom + pad) {
+            return el.dataset.nodeId;
+          }
+        }
+        return null;
+      }
+
+      function isPointerOverRopeZone(clientX, clientY) {
+        const r = dom.ropeStage.getBoundingClientRect();
+        return clientY >= r.top - 24 && clientY <= r.top + 132 && clientX >= r.left - 24 && clientX <= r.right + 24;
+      }
+
+      function startCardDrag(e, source, cardUid, cardEl) {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        const cardObj = source === 'rope'
+          ? state.ropeCards.find((c) => c.uid === cardUid)
+          : state.ejectedCards.find((c) => c.uid === cardUid);
+        if (!cardObj) return;
+
+        e.preventDefault();
+        hideHoverPopover();
+        cardEl.setPointerCapture(e.pointerId);
+
+        state.dragging = {
+          source, // 'rope' | 'ground'
+          cardUid,
+          templateId: cardObj.templateId,
+          startX: e.clientX,
+          startY: e.clientY,
+          lastX: e.clientX,
+          moved: false,
+          detached: source === 'ground',
+          ghostEl: null,
+          cardEl,
+          hoverNodeId: null
+        };
+      }
+
+      function handleCardPointerMove(e) {
+        const d = state.dragging;
+        if (!d) return;
+        const dx = e.clientX - d.startX;
+        const dy = e.clientY - d.startY;
+        if (!d.moved && Math.hypot(dx, dy) < 5) return;
+        if (!d.moved) {
+          d.moved = true;
+          SoundFX.pickup();
+        }
+
+        const vx = e.clientX - d.lastX;
+        d.lastX = e.clientX;
+        const dynamicRot = Math.max(-14, Math.min(14, vx * 0.65));
+
+        const ropeRect = dom.ropeStage.getBoundingClientRect();
+
+        if (d.source === 'ground') {
+          if (!d.ghostEl) {
+            d.cardEl.classList.add('is-dragging-source');
+            d.ghostEl = createGhostCard(CARD_TEMPLATES[d.templateId], e.clientX, e.clientY);
+            document.body.appendChild(d.ghostEl);
+          }
+          d.ghostEl.style.left = `${e.clientX}px`;
+          d.ghostEl.style.top = `${e.clientY}px`;
+          d.ghostEl.style.setProperty('--drag-rot', `${dynamicRot.toFixed(1)}deg`);
+
+          const overRope = isPointerOverRopeZone(e.clientX, e.clientY);
+          dom.ropeStage.classList.toggle('rope-drop-ready', overRope);
+          return;
+        }
+
+        // Source === 'rope'
+        const rc = state.ropeCards.find((c) => c.uid === d.cardUid);
+        if (!rc) return;
+
+        if (!d.detached && e.clientY <= ropeRect.top + 132) {
+          const relT = (e.clientX - ropeRect.left) / (ropeRect.width || 740);
+          rc.t = Math.max(0.08, Math.min(0.92, relT));
+          const pt = getRopePoint(rc.t);
+          d.cardEl.style.left = `${pt.x}px`;
+          d.cardEl.style.top = `${pt.y + 8}px`;
+          d.cardEl.style.setProperty('--tilt', `${pt.angleDeg.toFixed(2)}deg`);
+          d.cardEl.style.transform = `translate(-50%, 0) rotate(${(pt.angleDeg + dynamicRot * 0.4).toFixed(2)}deg) scale(1.05)`;
+          return;
+        }
+
+        if (!d.detached) {
+          d.detached = true;
+          d.cardEl.classList.add('is-dragging-source');
+          d.ghostEl = createGhostCard(CARD_TEMPLATES[d.templateId], e.clientX, e.clientY);
+          document.body.appendChild(d.ghostEl);
+          triggerRopeBounce(-7);
+        }
+
+        d.ghostEl.style.left = `${e.clientX}px`;
+        d.ghostEl.style.top = `${e.clientY}px`;
+        d.ghostEl.style.setProperty('--drag-rot', `${dynamicRot.toFixed(1)}deg`);
+
+        const overRope = isPointerOverRopeZone(e.clientX, e.clientY);
+        dom.ropeStage.classList.toggle('rope-drop-ready', overRope);
+
+        const hitNodeId = hitTestNode(e.clientX, e.clientY);
+        const eligible = getEligibleTradesForTemplate(d.templateId);
+        const validHit = eligible.some((tr) => tr.nodeId === hitNodeId) ? hitNodeId : null;
+        if (validHit && validHit !== d.hoverNodeId) {
+          SoundFX.hoverTarget();
+        }
+        d.hoverNodeId = validHit;
+        highlightEligibleNodes(d.templateId, validHit);
+      }
+
+      function handleCardPointerUp(e) {
+        const d = state.dragging;
+        if (!d) return;
+        state.dragging = null;
+        dom.ropeStage.classList.remove('rope-drop-ready');
+        clearEligibleNodeHighlights();
+
+        const ropeRect = dom.ropeStage.getBoundingClientRect();
+
+        if (d.source === 'ground') {
+          if (!d.moved) {
+            // Clicking ground card smoothly clips it to rope
+            quickClipEjectedCard(d.cardUid);
+            return;
+          }
+          if (isPointerOverRopeZone(e.clientX, e.clientY)) {
+            const idx = state.ejectedCards.findIndex((c) => c.uid === d.cardUid);
+            if (idx !== -1) {
+              const ec = state.ejectedCards.splice(idx, 1)[0];
+              renderEjectedCards();
+              const dropT = Math.max(0.08, Math.min(0.92, (e.clientX - ropeRect.left) / (ropeRect.width || 740)));
+              if (d.ghostEl) d.ghostEl.remove();
+              clipCardToRope(ec.uid, ec.templateId, dropT, null);
+              showToast('木夹已夹好！拖向 02（出示）或 03（一换二）体验交易');
+              return;
+            }
+          }
+          // Dropped outside rope -> spring back to ground
+          SoundFX.bounceBack();
+          const origRect = d.cardEl.getBoundingClientRect();
+          if (d.ghostEl) {
+            d.ghostEl.classList.add('returning');
+            d.ghostEl.style.left = `${origRect.left + origRect.width / 2}px`;
+            d.ghostEl.style.top = `${origRect.top + origRect.height / 2}px`;
+            setTimeout(() => {
+              d.ghostEl.remove();
+              d.cardEl.classList.remove('is-dragging-source');
+            }, 340);
+          }
+          showToast('拖到上方挂绳任意位置即可夹上木夹');
+          return;
+        }
+
+        // Source === 'rope'
+        const rc = state.ropeCards.find((c) => c.uid === d.cardUid);
+        if (!d.moved) {
+          // Click on rope card opens 4-color Markdown Reader!
+          openCardReader(d.cardUid);
+          return;
+        }
+
+        if (!d.detached) {
+          SoundFX.clipSnap();
+          triggerRopeBounce(9);
+          if (rc) {
+            const pt = getRopePoint(rc.t);
+            d.cardEl.style.transform = `translate(-50%, 0) rotate(${pt.angleDeg.toFixed(2)}deg)`;
+          }
+          return;
+        }
+
+        // Detached from rope -> check target node
+        const hitNodeId = hitTestNode(e.clientX, e.clientY);
+        const trade = TRADES.find((tr) => tr.nodeId === hitNodeId && tr.acceptsTemplates.includes(d.templateId));
+
+        if (trade && rc) {
+          if (d.ghostEl) d.ghostEl.remove();
+          d.cardEl.classList.remove('is-dragging-source');
+          openTradePreview(trade, rc);
+          return;
+        }
+
+        // Dropped back onto rope -> re-clip at dropped spot
+        if (rc && isPointerOverRopeZone(e.clientX, e.clientY)) {
+          rc.t = Math.max(0.08, Math.min(0.92, (e.clientX - ropeRect.left) / (ropeRect.width || 740)));
+          if (d.ghostEl) d.ghostEl.remove();
+          SoundFX.clipSnap();
+          rc.justClipped = true;
+          renderRopeCards();
+          triggerRopeBounce(14);
+          return;
+        }
+
+        // Dropped in wrong place -> bounce smoothly back to original rope point
+        SoundFX.bounceBack();
+        if (d.ghostEl && rc) {
+          const pt = getRopePoint(rc.t);
+          d.ghostEl.classList.add('returning');
+          d.ghostEl.style.left = `${ropeRect.left + pt.x}px`;
+          d.ghostEl.style.top = `${ropeRect.top + pt.y + 28}px`;
+          setTimeout(() => {
+            d.ghostEl.remove();
+            renderRopeCards();
+            triggerRopeBounce(6);
+          }, 350);
+          if (hitNodeId) {
+            const hitNode = NODES.find((n) => n.id === hitNodeId);
+            const tpl = CARD_TEMPLATES[d.templateId];
+            showToast(`「${hitNode ? hitNode.step : '该节点'}」不接收「${tpl.shortTitle}」，已弹回原挂点`);
+          } else {
+            showToast('卡片已弹回原挂点');
+          }
+        } else {
+          renderRopeCards();
+        }
+      }
+
+      /* =====================================================================
+         9. REDESIGNED TABLETOP TRADE PREVIEW WINDOW
+      ===================================================================== */
+      function selectFocusedLines(tpl, focusKeys) {
+        const keySet = new Set(focusKeys || tpl.defaultFocusKeys || []);
+        const matched = tpl.lines.filter((l) => l.key && keySet.has(l.key));
+        if (matched.length === 0) return tpl.lines.slice(0, 4);
+        const result = [];
+        if (tpl.lines[0] && tpl.lines[0].text.trim() === '{') result.push(tpl.lines[0]);
+        for (const m of matched) result.push(m);
+        return result;
+      }
+
+      function renderDataCardBox({ tpl, slotKey, highlights = {}, focusKeys, expanded }) {
+        const isLong = tpl.lines.length > 5;
+        const linesToShow = (!isLong || expanded) ? tpl.lines : selectFocusedLines(tpl, focusKeys);
+        const hiddenCount = tpl.lines.length - linesToShow.length;
+
+        const codeLinesHtml = linesToShow
+          .map((line) => {
+            const hl = line.key ? highlights[line.key] : null;
+            const hlCls = hl ? ` ${hl.cls}` : '';
+            const chipHtml = hl && hl.chip
+              ? `<span class="diff-chip ${hl.chipCls || ''}">${escapeHtml(hl.chip)}</span>`
+              : '';
+            return `<div class="code-line${hlCls}"><span class="code-line-text">${highlightJsonLine(line.text)}</span>${chipHtml}</div>`;
+          })
+          .join('');
+
+        const foldBarHtml = isLong ? `
+          <div class="code-folded-row">
+            <span>${expanded ? `共 ${tpl.lines.length} 行` : `已折叠其余 ${hiddenCount} 行`}</span>
+            <button type="button" class="expand-btn" data-expand-slot="${slotKey}">
+              <span>${expanded ? '收起' : '展开'}</span>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="transform:${expanded ? 'rotate(180deg)' : 'none'}"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+        ` : '';
+
+        return `
+          <div class="data-card-box cat-${tpl.category}">
+            <div class="data-card-header">
+              <div class="data-card-title-group">
+                <span class="data-card-dot"></span>
+                <span class="data-card-name">${escapeHtml(tpl.shortTitle)}</span>
+              </div>
+              <div class="data-card-actions">
+                <span class="lang-badge">${escapeHtml(tpl.lang)}</span>
+                <button type="button" class="copy-btn" data-copy-tpl="${tpl.templateId}">复制</button>
+              </div>
+            </div>
+            <div class="code-surface">${codeLinesHtml}</div>
+            ${foldBarHtml}
+          </div>
+        `;
+      }
+
+      function openTradePreview(trade, sourceCard) {
+        hideHoverPopover();
+        SoundFX.tradeOpen();
+        state.selectedNodeId = trade.nodeId;
+        updateSelectionUI();
+        state.activeTrade = { trade, sourceCard, expandedMap: {} };
+        renderTradePreview();
+        positionTradePopover(trade.nodeId);
+        dom.tradeBackdrop.classList.add('open');
+        dom.tradePopover.classList.add('open');
+      }
+
+      function renderTradePreview() {
+        const at = state.activeTrade;
+        if (!at) return;
+        const { trade, sourceCard, expandedMap } = at;
+        const node = NODES.find((n) => n.id === trade.nodeId);
+        const inputTpl = CARD_TEMPLATES[sourceCard.templateId];
+
+        const leftBadgeCls = trade.mode === 'show' ? 'show' : 'give';
+        const leftBadgeLabel = trade.mode === 'show' ? '出示（保留原卡）' : '交出';
+        const leftSub = trade.mode === 'show' ? '核验后自动回绳' : '1 张';
+
+        const leftCardHtml = renderDataCardBox({
+          tpl: inputTpl,
+          slotKey: 'left_0',
+          highlights: trade.leftHighlights || {},
+          focusKeys: trade.leftFocusKeys || inputTpl.defaultFocusKeys,
+          expanded: Boolean(expandedMap.left_0)
+        });
+
+        const showKeepBanner = trade.mode === 'show'
+          ? `<div class="show-keep-banner"><span>👁 确认后「${escapeHtml(inputTpl.shortTitle)}」将飞回挂绳保留</span></div>`
+          : '';
+
+        let rightHeaderHtml = `
+          <div class="tray-header">
+            <span class="tray-badge receive">获得</span>
+            <span class="tray-sub">${trade.outputs.length} 张 · 自动挂绳</span>
+          </div>
+        `;
+        let rightContentHtml = '';
+
+        if (trade.mode === 'archive') {
+          rightHeaderHtml = `
+            <div class="tray-header">
+              <span class="tray-badge archive">归档</span>
+              <span class="tray-sub">只收不发</span>
+            </div>
+          `;
+          rightContentHtml = `
+            <div class="archive-vault-card">
+              <div class="archive-stamp">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
+              </div>
+              <div class="archive-vault-title">收入归档库</div>
+              <div class="archive-vault-desc">只收不发，「${escapeHtml(inputTpl.shortTitle)}」归档后即完成流转。</div>
+            </div>
+          `;
+        } else {
+          rightContentHtml = trade.outputs.map((out, idx) => {
+            const outTpl = CARD_TEMPLATES[out.templateId];
+            return renderDataCardBox({
+              tpl: outTpl,
+              slotKey: `right_${idx}`,
+              highlights: out.highlights || {},
+              focusKeys: out.focusKeys || outTpl.defaultFocusKeys,
+              expanded: Boolean(expandedMap[`right_${idx}`])
+            });
+          }).join('');
+        }
+
+        const arrowSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
+
+        dom.tradePopover.innerHTML = `
+          <div class="trade-header">
+            <div class="trade-header-main">
+              <div class="trade-header-top">
+                <span class="trade-node-badge">${escapeHtml(node.step)} · ${escapeHtml(node.title.replace(/^\d+\.\s*/, ''))}</span>
+                <span class="trade-ratio-pill">${escapeHtml(trade.formula)}</span>
+              </div>
+            </div>
+            <button type="button" class="trade-close-x" id="tradeCloseBtn" aria-label="关闭交易预览">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+          <div class="trade-arena">
+            <div class="trade-col">
+              <div class="tray-header">
+                <span class="tray-badge ${leftBadgeCls}">${leftBadgeLabel}</span>
+                <span class="tray-sub">${leftSub}</span>
+              </div>
+              ${leftCardHtml}
+              ${showKeepBanner}
+            </div>
+            <div class="trade-bridge" aria-hidden="true">
+              <div class="bridge-emblem">
+                <span class="bridge-arrow-icon">${trade.mode === 'show' ? getTradeIconSvg('eye') : arrowSvg}</span>
+              </div>
+              <span class="bridge-formula">${escapeHtml(trade.formula)}</span>
+            </div>
+            <div class="trade-col">
+              ${rightHeaderHtml}
+              ${rightContentHtml}
+            </div>
+          </div>
+          <div class="trade-footer">
+            <span class="trade-footer-tip">点击「展开」可原地查看全部字段</span>
+            <div class="trade-footer-actions">
+              <button type="button" class="btn-cancel" id="tradeCancelBtn">取消</button>
+              <button type="button" class="btn-confirm" id="tradeConfirmBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>${escapeHtml(trade.ctaLabel)}</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      function positionTradePopover(nodeId) {
+        const popW = Math.min(780, window.innerWidth - 28);
+        const popH = Math.min(dom.tradePopover.scrollHeight || 460, window.innerHeight - 76);
+        const nodeEl = dom.nodesLayer.querySelector(`[data-node-id="${nodeId}"]`);
+
+        if (!nodeEl || window.innerWidth < 900) {
+          dom.tradePopover.style.left = `${Math.max(14, (window.innerWidth - popW) / 2)}px`;
+          dom.tradePopover.style.top = `${Math.max(58, (window.innerHeight - popH) / 2)}px`;
+          return;
+        }
+        const nr = nodeEl.getBoundingClientRect();
+        let left = (window.innerWidth - popW) / 2;
+        if (nr.left > popW + 24) left = nr.left - popW - 16;
+        else if (window.innerWidth - nr.right > popW + 24) left = nr.right + 16;
+        left = Math.max(14, Math.min(window.innerWidth - popW - 14, left));
+
+        let top = nr.top + nr.height / 2 - popH / 2;
+        top = Math.max(58, Math.min(window.innerHeight - popH - 16, top));
+        dom.tradePopover.style.left = `${left}px`;
+        dom.tradePopover.style.top = `${top}px`;
+      }
+
+      function closeTradePreview(showCancelToast = true) {
+        if (!state.activeTrade) return;
+        state.activeTrade = null;
+        dom.tradeBackdrop.classList.remove('open');
+        dom.tradePopover.classList.remove('open');
+        if (showCancelToast) {
+          SoundFX.bounceBack();
+          showToast('已取消交易，原卡留在原挂点');
+        }
+      }
+
+      function confirmActiveTrade() {
+        const at = state.activeTrade;
+        if (!at) return;
+        const { trade, sourceCard } = at;
+        const nodeEl = dom.nodesLayer.querySelector(`[data-node-id="${trade.nodeId}"]`);
+        const nodeRect = nodeEl ? nodeEl.getBoundingClientRect() : null;
+
+        closeTradePreview(false);
+
+        if (nodeEl) {
+          nodeEl.classList.remove('trade-success');
+          void nodeEl.offsetWidth;
+          nodeEl.classList.add('trade-success');
+        }
+
+        const cx = nodeRect ? nodeRect.left + nodeRect.width / 2 : window.innerWidth / 2;
+        const cy = nodeRect ? nodeRect.top + nodeRect.height / 2 : window.innerHeight / 2;
+
+        // Update quest progress & play specific celebratory sound
+        if (trade.id === 'trade_show_auth') {
+          state.quest.show = true;
+          SoundFX.tradeConfirm(false);
+          spawnParticles(cx, cy, ['#d97706', '#fcd34d', '#1f5c3a']);
+        } else if (trade.id === 'trade_normalize') {
+          state.quest.norm = true;
+          SoundFX.tradeConfirm(true);
+          spawnParticles(cx, cy, ['#15803d', '#dc2626', '#6ee7a8']);
+        } else if (trade.id === 'trade_commit') {
+          state.quest.commit = true;
+          SoundFX.tradeConfirm(false);
+          spawnParticles(cx, cy, ['#1f5c3a', '#76b08e', '#22c55e']);
+        } else if (trade.id === 'trade_archive') {
+          state.quest.archive = true;
+          state.archivedCount += 1;
+          SoundFX.archive();
+          spawnParticles(cx, cy, ['#1f5c3a', '#22c55e', '#f59e0b', '#ec4899']);
+        }
+        updateQuestHud();
+
+        const origT = sourceCard.t;
+        if (trade.mode === 'give' || trade.mode === 'archive') {
+          state.ropeCards = state.ropeCards.filter((c) => c.uid !== sourceCard.uid);
+          renderRopeCards();
+          triggerRopeBounce(-8);
+        } else if (trade.mode === 'show' && nodeRect) {
+          // Visual fly-back of original card to rope to reinforce "出示保留"!
+          const origTpl = CARD_TEMPLATES[sourceCard.templateId];
+          const ropeRect = dom.ropeStage.getBoundingClientRect();
+          const pt = getRopePoint(origT);
+          const ghostBack = createGhostCard(origTpl, cx - 22, cy);
+          document.body.appendChild(ghostBack);
+          requestAnimationFrame(() => {
+            ghostBack.classList.add('returning');
+            ghostBack.style.left = `${ropeRect.left + pt.x}px`;
+            ghostBack.style.top = `${ropeRect.top + pt.y + 28}px`;
+          });
+          setTimeout(() => {
+            ghostBack.remove();
+            sourceCard.justClipped = true;
+            renderRopeCards();
+          }, 340);
+        }
+
+        if (trade.mode === 'archive') {
+          renderNodes();
+          updateSelectionUI();
+          showToast(`已归档「${CARD_TEMPLATES[sourceCard.templateId].shortTitle}」！（累计归档 ${state.archivedCount} 张）`);
+          return;
+        }
+
+        // Launch new output cards onto the rope with clothespin snap + bounce!
+        const ropeRect = dom.ropeStage.getBoundingClientRect();
+        const names = [];
+        trade.outputs.forEach((out, idx) => {
+          const tpl = CARD_TEMPLATES[out.templateId];
+          names.push(`「${tpl.shortTitle}」`);
+          const newUid = `card_${state.nextCardUid++}`;
+          const preferredT = trade.outputs.length === 2
+            ? (idx === 0 ? 0.34 : 0.62)
+            : findOpenRopeSlot(0.58);
+          const slotT = findOpenRopeSlot(preferredT);
+
+          if (nodeRect) {
+            const ghost = createGhostCard(tpl, cx + (idx === 0 ? -16 : 18), cy);
+            document.body.appendChild(ghost);
+            const pt = getRopePoint(slotT);
+            setTimeout(() => {
+              ghost.classList.add('returning');
+              ghost.style.left = `${ropeRect.left + pt.x}px`;
+              ghost.style.top = `${ropeRect.top + pt.y + 28}px`;
+            }, 40 + idx * 110);
+            setTimeout(() => {
+              ghost.remove();
+              SoundFX.clipSnap();
+              state.ropeCards.push({ uid: newUid, templateId: out.templateId, t: slotT, justClipped: true });
+              renderRopeCards();
+              triggerRopeBounce(13);
+            }, 400 + idx * 110);
+          } else {
+            state.ropeCards.push({ uid: newUid, templateId: out.templateId, t: slotT, justClipped: true });
+            renderRopeCards();
+          }
+        });
+
+        const nextTip = trade.id === 'trade_show_auth'
+          ? '原卡已飞回挂绳，继续拖给 03 体验一换二'
+          : trade.id === 'trade_normalize'
+            ? '把绿卡拖给 04 落盘，红卡可拖入 05 归档'
+            : trade.id === 'trade_commit'
+              ? '把事务提交回执拖入 05 归档完成闭环'
+              : '';
+        showToast(`交易完成：获得 ${names.join(' + ')}${nextTip ? ' · ' + nextTip : ''}`);
+      }
+
+      /* =====================================================================
+         10. RESET & EVENT LISTENERS
+      ===================================================================== */
+      function resetDemo() {
+        closeTradePreview(false);
+        closeCardReader();
+        hideHoverPopover();
+        state.ejectedCards = [];
+        state.ropeCards = [];
+        state.emittedNodes.clear();
+        state.archivedCount = 0;
+        state.quest = { clip: false, show: false, norm: false, commit: false, archive: false };
+        updateQuestHud();
+        renderNodes();
+        renderEjectedCards();
+        renderRopeCards();
+        updateSelectionUI();
+        SoundFX.toggle(false);
+        showToast('已重置整条闭环与卡片状态');
+      }
+
+      dom.soundToggleBtn.addEventListener('click', () => {
+        const next = !SoundFX.isEnabled();
+        SoundFX.setEnabled(next);
+        dom.soundToggleBtn.classList.toggle('sound-on', next);
+        dom.soundToggleText.textContent = next ? '音效开' : '已静音';
+        dom.soundIconOn.style.display = next ? 'block' : 'none';
+        dom.soundIconOff.style.display = next ? 'none' : 'block';
+        if (next) SoundFX.toggle(true);
+      });
+
+      dom.cardModeSwitch.addEventListener('click', () => setCardMode(!state.cardMode));
+      dom.topCardToggleBtn.addEventListener('click', () => setCardMode(!state.cardMode));
+      dom.topResetBtn.addEventListener('click', resetDemo);
+      dom.resetDemoBtn.addEventListener('click', resetDemo);
+      dom.fitViewBtn.addEventListener('click', () => { fitView(); showToast('画布已居中适配'); });
+
+      dom.guideToggleBtn.addEventListener('click', () => {
+        state.guideOpen = !state.guideOpen;
+        dom.guideCard.classList.toggle('open', state.guideOpen);
+        dom.guideToggleBtn.classList.toggle('active', state.guideOpen);
+      });
+      dom.guideCloseBtn.addEventListener('click', () => {
+        state.guideOpen = false;
+        dom.guideCard.classList.remove('open');
+        dom.guideToggleBtn.classList.remove('active');
+      });
+
+      dom.toggleExplainBtn.addEventListener('click', () => {
+        state.explainOpen = !state.explainOpen;
+        dom.explainDrawer.classList.toggle('open', state.explainOpen);
+        dom.toggleExplainBtn.textContent = state.explainOpen ? '收起讲解' : '展开讲解';
+      });
+      dom.explainCloseBtn.addEventListener('click', () => {
+        state.explainOpen = false;
+        dom.explainDrawer.classList.remove('open');
+        dom.toggleExplainBtn.textContent = '展开讲解';
+      });
+
+      dom.zoomInBtn.addEventListener('click', () => { state.zoom = Math.min(1.4, +(state.zoom + 0.1).toFixed(2)); applyWorldTransform(); });
+      dom.zoomOutBtn.addEventListener('click', () => { state.zoom = Math.max(0.5, +(state.zoom - 0.1).toFixed(2)); applyWorldTransform(); });
+
+      // Interactive Slingshot Rope Pulling (grab rope directly to stretch & launch cards!)
+      dom.ropeHitPath.addEventListener('pointerdown', (e) => {
+        if (!state.cardMode || state.dragging || state.activeTrade) return;
+        e.preventDefault();
+        e.stopPropagation();
+        hideHoverPopover();
+        state.ropePulling = true;
+        dom.ropeStage.classList.add('pulling');
+        dom.ropeHitPath.setPointerCapture(e.pointerId);
+        SoundFX.pickup();
+        ensurePhysicsLoop();
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!state.ropePulling) return;
+        const rect = dom.ropeStage.getBoundingClientRect();
+        const w = rect.width || 740;
+        const relX = ((e.clientX - rect.left) / w) * 740;
+        const relY = e.clientY - rect.top;
+        state.ropeCtrlX = Math.max(90, Math.min(650, relX));
+        state.ropeCtrlY = Math.max(16, Math.min(190, relY * 1.15));
+        updateRopeSvgPath();
+
+        const pullDepth = state.ropeCtrlY - getRestSag();
+        if (dom.ropePullBadge) {
+          const showBadge = pullDepth > 20;
+          dom.ropePullBadge.classList.toggle('show', showBadge);
+          if (showBadge) {
+            const pt = getRopePoint(state.ropeCtrlX / 740);
+            dom.ropePullBadge.style.left = `${pt.x}px`;
+            dom.ropePullBadge.style.top = `${pt.y - 8}px`;
+            dom.ropePullBadge.textContent = state.ropeCards.length > 0 ? '松手弹射卡片！' : '松手弹响绳子！';
+          }
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (!state.ropePulling) return;
+        state.ropePulling = false;
+        dom.ropeStage.classList.remove('pulling');
+        if (dom.ropePullBadge) dom.ropePullBadge.classList.remove('show');
+
+        const restSag = getRestSag();
+        const pullDepth = state.ropeCtrlY - restSag;
+        const pullNormX = state.ropeCtrlX / 740;
+        const power = Math.max(0.5, Math.min(1.8, Math.abs(pullDepth) / 55));
+
+        SoundFX.slingshotTwang(power);
+        state.ropeVelY = -pullDepth * 0.52;
+        state.ropeVelX = -(state.ropeCtrlX - 370) * 0.35;
+
+        if (pullDepth > 22 && state.ropeCards.some((c) => !c.airborne)) {
+          launchCardsFromSlingshot(pullDepth, pullNormX);
+        }
+        ensurePhysicsLoop();
+      });
+
+      // Panning & wheel zoom
+      let panState = null;
+      dom.viewport.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.flow-node') || e.target.closest('.ejected-card')) return;
+        panState = { startX: e.clientX, startY: e.clientY, origPanX: state.panX, origPanY: state.panY, moved: false };
+        dom.viewport.classList.add('panning');
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (state.dragging) { handleCardPointerMove(e); return; }
+        if (!panState) return;
+        const dx = e.clientX - panState.startX;
+        const dy = e.clientY - panState.startY;
+        if (Math.hypot(dx, dy) > 3) panState.moved = true;
+        state.panX = panState.origPanX + dx;
+        state.panY = panState.origPanY + dy;
+        applyWorldTransform();
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (state.dragging) { handleCardPointerUp(e); return; }
+        if (panState) {
+          if (!panState.moved && state.explainOpen) {
+            state.explainOpen = false;
+            dom.explainDrawer.classList.remove('open');
+            dom.toggleExplainBtn.textContent = '展开讲解';
+          }
+          panState = null;
+          dom.viewport.classList.remove('panning');
+        }
+      });
+
+      dom.viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.06 : 0.06;
+        const nextZoom = Math.max(0.5, Math.min(1.45, +(state.zoom + delta).toFixed(2)));
+        const rect = dom.viewport.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const ratio = nextZoom / state.zoom;
+        state.panX = mx - (mx - state.panX) * ratio;
+        state.panY = my - (my - state.panY) * ratio;
+        state.zoom = nextZoom;
+        applyWorldTransform();
+      }, { passive: false });
+
+      // Node & emit clicks
+      dom.nodesLayer.addEventListener('click', (e) => {
+        const emitBtn = e.target.closest('[data-emit-node]');
+        if (emitBtn) { e.stopPropagation(); emitCardFromNode(emitBtn.dataset.emitNode); return; }
+        const nodeEl = e.target.closest('.flow-node');
+        if (nodeEl) { state.selectedNodeId = nodeEl.dataset.nodeId; updateSelectionUI(); }
+      });
+
+      // Ground ejected cards: quick-clip button OR drag to rope
+      dom.ejectedLayer.addEventListener('click', (e) => {
+        const qBtn = e.target.closest('[data-quick-clip]');
+        if (qBtn) { e.stopPropagation(); quickClipEjectedCard(qBtn.dataset.quickClip); }
+      });
+
+      dom.ejectedLayer.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('[data-quick-clip]')) return;
+        const cardEl = e.target.closest('[data-ejected-uid]');
+        if (cardEl) startCardDrag(e, 'ground', cardEl.dataset.ejectedUid, cardEl);
+      });
+
+      // Rope cards: hover, click to read, drag along rope or to node
+      dom.ropeCardsLayer.addEventListener('pointerdown', (e) => {
+        const cardEl = e.target.closest('[data-rope-uid]');
+        if (cardEl) startCardDrag(e, 'rope', cardEl.dataset.ropeUid, cardEl);
+      });
+
+      dom.ropeCardsLayer.addEventListener('pointerover', (e) => {
+        const cardEl = e.target.closest('[data-rope-uid]');
+        if (cardEl && !state.dragging) showHoverPopover(cardEl.dataset.ropeUid, cardEl);
+      });
+
+      dom.ropeCardsLayer.addEventListener('pointerout', (e) => {
+        if (e.target.closest('[data-rope-uid]')) scheduleHideHoverPopover();
+      });
+
+      dom.hoverPopover.addEventListener('pointerenter', () => clearTimeout(hoverHideTimer));
+      dom.hoverPopover.addEventListener('pointerleave', scheduleHideHoverPopover);
+      dom.hoverPopover.addEventListener('click', (e) => {
+        const rBtn = e.target.closest('[data-open-reader]');
+        if (rBtn) { openCardReader(rBtn.dataset.openReader); return; }
+        const cBtn = e.target.closest('[data-copy-tpl]');
+        if (cBtn) { const t = CARD_TEMPLATES[cBtn.dataset.copyTpl]; if (t) copyText(getRawCardText(t), cBtn); }
+      });
+
+      // Trade Preview interactions
+      dom.tradePopover.addEventListener('click', (e) => {
+        const expBtn = e.target.closest('[data-expand-slot]');
+        if (expBtn && state.activeTrade) {
+          const slot = expBtn.dataset.expandSlot;
+          state.activeTrade.expandedMap[slot] = !state.activeTrade.expandedMap[slot];
+          renderTradePreview();
+          return;
+        }
+        const cBtn = e.target.closest('[data-copy-tpl]');
+        if (cBtn) { const t = CARD_TEMPLATES[cBtn.dataset.copyTpl]; if (t) copyText(getRawCardText(t), cBtn); return; }
+        if (e.target.closest('#tradeCloseBtn') || e.target.closest('#tradeCancelBtn')) { closeTradePreview(true); return; }
+        if (e.target.closest('#tradeConfirmBtn')) { confirmActiveTrade(); }
+      });
+      dom.tradeBackdrop.addEventListener('click', () => closeTradePreview(true));
+
+      // Markdown Reader interactions
+      dom.readerModal.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-reader-tab]');
+        if (tab) { state.readerUid = tab.dataset.readerTab; SoundFX.pageOpen(); renderCardReader(); return; }
+        const cBtn = e.target.closest('[data-copy-tpl]');
+        if (cBtn) { const t = CARD_TEMPLATES[cBtn.dataset.copyTpl]; if (t) copyText(getRawCardText(t), cBtn); return; }
+        if (e.target.closest('#readerCloseBtn')) closeCardReader();
+      });
+      dom.readerBackdrop.addEventListener('click', closeCardReader);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (state.activeTrade) closeTradePreview(true);
+          if (state.readerUid) closeCardReader();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        renderRopeCards();
+        if (state.activeTrade) positionTradePopover(state.activeTrade.trade.nodeId);
+      });
+
+      /* =====================================================================
+         11. INITIALIZATION
+      ===================================================================== */
+      renderEdges();
+      renderNodes();
+      updateSelectionUI();
+      updateQuestHud();
+      fitView();
+    })();
+  </script>
+</body>
+</html>
