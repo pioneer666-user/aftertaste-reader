@@ -18,6 +18,7 @@ const practiceFile = path.join(project, 'docs/aftertaste/loops/practice/current/
 const practice = JSON.parse(await readFile(practiceFile, 'utf8'));
 practice.cards.find(card => card.id === 'raw').preview = '原始分数来自表单文本';
 practice.cards.find(card => card.id === 'record').body = '```json\n{"q_score":95}\n```';
+practice.cards.find(card => card.id === 'removed').body = '    if ready:\n        print(1)\n    print(2)';
 await writeFile(practiceFile, JSON.stringify(practice));
 async function snapshot() {
   const root = path.join(project, 'docs/aftertaste'), hashes = {};
@@ -82,6 +83,12 @@ try {
   await give('raw','normalize');
   assert.match(await popup.locator('[data-face=raw]').innerText(), /原始分数来自表单文本/);
   assert.equal((await popup.locator('[data-face=record]').innerText()).match(/q_score/g)?.length, 1);
+  // Keep the author's system clipboard intact while exercising both write outcomes.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.cardCopyResult = text; } });
+  });
+  await popup.locator('[data-face=removed] .face-copy').click();
+  assert.equal(await page.evaluate(() => window.cardCopyResult), 'if ready:\n    print(1)\nprint(2)\n');
   await close();
   await chooseLoop(page, 'answer'); assert.equal(await graph.locator('.ground[data-token=raw]').count(), 1);
   const rope = await box(graph.locator('.cards-rope'));
@@ -123,10 +130,6 @@ try {
   await page.evaluate(() => getSelection().removeAllRanges());
   await popup.locator('[data-face=removed] .face-expand').click();
   await page.screenshot({ path: path.join(run, 'trade.png') });
-  // Keep the author's system clipboard intact while exercising both write outcomes.
-  await page.evaluate(() => {
-    Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.cardCopyResult = text; } });
-  });
   await face('raw').getByRole('button', {name: '复制卡片内容 · 原始答卷'}).click();
   assert.equal(await page.evaluate(() => window.cardCopyResult), '{\n  "q_score": "95",\n  "debug": "trace-7"\n}\n');
   await face('removed').locator('.face-copy').click();
