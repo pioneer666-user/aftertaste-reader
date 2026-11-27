@@ -97,6 +97,11 @@ try {
   const naturalSize = item => item.evaluate(el => [el.offsetWidth, el.offsetHeight]);
   assert.deepEqual(await naturalSize(step('receive')), [228,72]);
   assert.deepEqual(await naturalSize(step('normalize')), [228,67]);
+  const textSpacing = item => item.evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.paddingTop, css.paddingBottom, css.rowGap];
+  });
+  assert.deepEqual(await textSpacing(step('normalize')), ['11px','12px','4px']);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
   assert.equal(await dispenser.count(), 0);
   await toggle.click();
@@ -271,6 +276,7 @@ try {
   await page.getByRole('button', {name:'文件依赖图', exact:true}).click();
   const dependencyCard = page.locator('[data-file="normalize.mjs"]:visible');
   assert.deepEqual(await naturalSize(dependencyCard), [228,67]);
+  assert.deepEqual(await textSpacing(dependencyCard), ['11px','12px','4px']);
   await dependencyCard.click();
   await page.screenshot({path:path.join(run,'dependency.png')});
   assert.deepEqual(errors, []);

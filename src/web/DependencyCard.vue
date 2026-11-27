@@ -47,7 +47,7 @@ button.dependency-card {
   align-content: center;
   align-items: center;
   gap: 4px 8px;
-  padding: 0 14px;
+  padding: 11px 14px 12px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -55,6 +55,7 @@ button.dependency-card {
   outline: none;
 }
 button.package-card {
+  padding-block: 10px;
   --surface: var(--library-surface);
   --stroke: var(--library-edge);
   --ink: var(--library-ink);
