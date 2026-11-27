@@ -171,7 +171,7 @@ const { file } = runSourceCli(['read', ...sourceArgs, '--path', sourcePath], max
 
 ## 闭环
 
-按[闭环讲解的前置条件](loops.md#提出完整路线)确认路线和项目讲法，再使用 `create-loop` + sourceArgs + `--id 闭环ID --input UTF-8输入文件绝对路径`。成品路径在 result.path。布置节点及讲解时可参考以下最小合成输入。
+按[闭环讲解的前置条件](loops.md#提出完整路线)核固定源码，确认路线、项目讲法和实际资料的 Git 可见性，再使用 `create-loop` + sourceArgs + `--id 闭环ID --input UTF-8输入文件绝对路径`。成品路径在 result.path。下面的合成示例可以直接用于只有对应固定源码的项目。实际制作按提交里的真实路径和行号填写。
 
 ```json
 {
@@ -181,8 +181,8 @@ const { file } = runSourceCli(['read', ...sourceArgs, '--path', sourcePath], max
   "explanation": "服务收到输入后先调用数量规则。规则正常返回整数后，服务才继续。",
   "entry": "receive",
   "nodes": [
-    {"id": "receive", "path": "src/service.mjs", "block_id": "m3vuiqzi", "title": "服务收到输入", "explanation": "服务取出数量作为规则的输入。"},
-    {"id": "check", "path": "src/rules.mjs", "block_id": "x4y6az2y", "title": "规则检查数量", "explanation": "规则返回有效整数或抛出异常。"}
+    {"id": "receive", "path": "src/service.mjs", "lines": {"start": 4, "end": 5}, "title": "服务收到输入", "explanation": "服务取出数量作为规则的输入。"},
+    {"id": "check", "path": "src/rules.mjs", "lines": {"start": 2, "end": 6}, "title": "规则检查数量", "explanation": "规则转换输入，返回范围内的整数或抛出异常。抛错时服务跳过随后建单的语句。"}
   ],
   "edges": [{"from": "receive", "to": "check", "reason": "调用把原始数量传给校验函数。"}],
   "reading_order": ["receive", "check"],
@@ -190,7 +190,9 @@ const { file } = runSourceCli(['read', ...sourceArgs, '--path', sourcePath], max
 }
 ```
 
-闭环和节点 ID 最多 64 字符，使用小写字母、数字和分隔用的单连字符，闭环 ID 避开 Windows 设备名。路线至少涉及两个源码文件，所有节点可从入口沿边到达，推荐顺序覆盖每个节点一次。填写实际已讲解的文件与块 ID，节点可附 `hint`，也可用非空 Markdown 字符串 `annotation` 写卡下的节点说明。有实际使用的库图例时加 `"legends": [{"id": "node-path", "paths": ["src/reader.mjs"]}]`，列出有固定版本用法的参与文件。在实际用库的节点填写 `"library_uses": [{"id": "node-path", "reason": "这个步骤怎样使用它，以及对结果的影响"}]`。每步每库一次，ID 与本步文件必须已在所选图例中。块讲解、行范围和图例正文由工具取得。
+闭环和节点 ID 最多 64 字符，使用小写字母、数字和分隔用的单连字符，闭环 ID 避开 Windows 设备名。路线至少涉及两个源码文件，所有节点可从入口沿边到达，推荐顺序覆盖每个节点一次。每步给出 `path` 并在 `lines` 和 `block_id` 中恰选一项。行号从 1 开始，含首尾，按固定文件的实际物理行数校验。如果同提交的 `src/rules.mjs` 有合适的 `x4y6az2y` 块，可把该步的 `lines` 换成 `"block_id": "x4y6az2y"`。工具校验块并附上原块讲解及可用行号。同图可混用，直接来源的成品只保留自己的行号。节点可附 `hint`，也可用非空 Markdown 字符串 `annotation` 写卡下的节点说明。
+
+有实际使用的库图例时加 `"legends": [{"id": "node-path", "paths": ["src/reader.mjs"]}]`，列出有固定版本用法的参与文件。在实际用库的节点填写 `"library_uses": [{"id": "node-path", "reason": "这个步骤怎样使用它，以及对结果的影响"}]`。每步每库一次，ID 与本步文件必须已在所选图例中。只写本图问句或省略图例时可在没有依赖图的项目创建。
 
 `examples` 可省略。每项用唯一非空的 `name`、非空的 `scenario` 和至少一个本图步骤的 `steps`。相邻 ID 必须有同向教学边，可沿真实回边重访。JSON 与 Markdown 都保留情景、前提和经过的顺序。
 

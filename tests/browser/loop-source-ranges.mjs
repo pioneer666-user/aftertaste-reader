@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { access, cp, mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { chromium } from 'playwright';
+import { build, repository } from '../fixtures/dependency-canvas.mjs';
+import { addStockExplanation, advanceSource, command, createSourceProject, git, loopId, mixedInput, pureBody,
+  readerTarget, ruleBody, stock, stockLines, writeLoop } from '../fixtures/loop-source-ranges.mjs';
+import { openReader, startTestReader } from '../fixtures/reader-session.mjs';
+import { chooseLoop } from './loop-controls.mjs';
+
+const root = path.join(repository, '.local', 'D064');
+await mkdir(root, { recursive: true });
+const run = await mkdtemp(path.join(root, 'browser-'));
+const project = path.join(run, 'project');
+let commit;
+if (process.env.AFTERTASTE_TRIAL_PROJECT) {
+  await cp(process.env.AFTERTASTE_TRIAL_PROJECT, project, { recursive: true });
+  const raw = await readFile(path.join(project, `docs/aftertaste/loops/${loopId}/current/loop.json`), 'utf8');
+  commit = JSON.parse(raw).source_commit;
+} else {
+  const source = await createSourceProject(project);
+  commit = source.commit;
+  await writeLoop(source, run);
+  await advanceSource(source);
+}
+assert.notEqual(git(project, 'rev-parse', 'HEAD').trim(), commit);
+assert.match(await readFile(path.join(project, stock), 'utf8'), /WORKTREE_ONLY/);
+for (const name of ['current', 'dependency-graph.json']) {
+  await assert.rejects(access(path.join(project, 'docs/aftertaste', name)), { code: 'ENOENT' });
+}
+
+const mixedProject = path.join(run, 'mixed');
+const mixedSource = await createSourceProject(mixedProject);
+await addStockExplanation(mixedSource);
+await writeLoop(mixedSource, run, mixedInput());
+const cardDraft = path.join(run, 'direct-cards.json');
+await writeFile(cardDraft, JSON.stringify({
+  format: 'aftertaste-loop-cards/v1',
+  cards: [{ id: 'refusal', name: '库存未变化', category: '结果', color: 'red', body: '被拒绝后仍有 2 件。' }],
+  initial_cards: [],
+  trades: [{ id: 'reject-result', node: 'reject', input: null, outputs: ['refusal'] }],
+}));
+command('write-loop-cards', '--project', mixedProject, '--id', loopId, '--input', cardDraft);
+
+const browser = await chromium.launch({ channel: 'msedge' });
+const report = { run, build, browser: browser.version(), commit, checks: [], errors: [] };
+const view = { width: 1440, height: 900 };
+let reader;
+try {
+  reader = await startTestReader(project, 0);
+  const context = await browser.newContext({ viewport: view, permissions: ['clipboard-read', 'clipboard-write'] });
+  let page = await context.newPage();
+  const listen = () => {
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', error => report.errors.push(error.message));
+  };
+  listen();
+  const step = id => page.locator(`[data-reading-step="${id}"]`);
+  const openSource = async id => {
+    const trigger = step(id).locator('.loop-source-trigger');
+    if (await trigger.getAttribute('aria-pressed') !== 'true') await trigger.click();
+    const panel = page.locator('.loop-source-panel:visible');
+    await panel.waitFor();
+    return panel;
+  };
+  await openReader(page, reader.url + readerTarget);
+  await step('start').locator('.loop-step-heading').waitFor();
+  assert.match(await step('start').locator('.loop-step-explanation').innerText(), /还没有被修改/u);
+  await step('start').locator('[data-choice="decision"]').click();
+  const panel = await openSource('decision');
+  assert.equal(await panel.locator('.source-line').innerText(), '2' + stockLines[1] + '\n');
+  assert.match(await panel.innerText(), new RegExp(commit));
+  assert.equal(await step('decision').locator('.loop-original').count(), 0);
+  await panel.locator('.source-scroll').evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await page.screenshot({ path: path.join(run, 'decision.png') });
+  await page.keyboard.press('Escape');
+  await step('decision').locator('[data-choice="reject"]').click();
+  assert.match(await step('reject').locator('.loop-step-explanation').innerText(), /没有机会执行/u);
+  await step('reject').getByRole('button', { name: '复制步骤定位' }).click();
+  await step('reject').getByText('已复制', { exact: true }).waitFor();
+  const paste = page.locator('#qa-paste');
+  await page.evaluate(() => {
+    const input = document.createElement('textarea');
+    input.id = 'qa-paste';
+    input.style.position = 'fixed';
+    document.body.append(input);
+    input.focus({ preventScroll: true });
+  });
+  await page.keyboard.press('Control+v');
+  const match = /```json\r?\n([\s\S]+)\r?\n```/u.exec(await paste.inputValue());
+  assert.ok(match, '复制的步骤定位含 JSON');
+  assert.deepEqual(JSON.parse(match[1]), {
+    format: 'aftertaste-loop-step/v1', loop_id: loopId, step_id: 'reject', source_commit: commit,
+  });
+  report.checks.push('从交付位置入图，读取固定源码和拒绝分支，复制直接步定位');
+
+  await page.close();
+  page = await context.newPage();
+  listen();
+  await openReader(page, reader.url);
+  await page.getByRole('button', { name: '闭环阅读', exact: true }).click();
+  await chooseLoop(page, loopId);
+  await page.locator('[data-step="start"]').click();
+  const toggle = page.locator('.loop-reader-toggle');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await step('start').locator('.loop-step-explanation').waitFor({ state: 'visible' });
+  await step('start').locator('[data-choice="decision"]').click();
+  assert.match(await (await openSource('decision')).innerText(), /requested <= available/u);
+  report.checks.push('关页从目录重开，HEAD 及工作区前进后仍读原行');
+  await page.setViewportSize({ width: 740, height: 780 });
+  await page.locator('.loop-source-inline:visible').waitFor();
+  assert.match(await step('decision').locator('.loop-source-inline').innerText(), new RegExp(commit));
+  report.checks.push('窄窗在步骤内打开同一固定源码');
+  await context.close();
+  await reader.server.close();
+  reader = undefined;
+
+  reader = await startTestReader(mixedProject, 0);
+  page = await browser.newPage({ viewport: view });
+  listen();
+  await openReader(page, reader.url + readerTarget);
+  assert.equal(await step('start').locator('.loop-original').count(), 0);
+  await step('start').locator('[data-choice="decision"]').click();
+  const original = step('decision').locator('.loop-original');
+  await original.locator('summary').waitFor();
+  assert.equal(await original.getAttribute('open'), null);
+  await original.locator('summary').click();
+  assert.equal((await original.locator('.markdown').innerText()).trim(), ruleBody);
+  assert.equal(await (await openSource('decision')).locator('.source-line').count(), 3);
+  await page.keyboard.press('Escape');
+  await step('decision').locator('[data-choice="choice"]').click();
+  await step('choice').locator('.loop-original summary').click();
+  assert.match(await step('choice').locator('.loop-original').innerText(), new RegExp(pureBody));
+  assert.equal(await step('choice').locator('.loop-source-trigger').count(), 0);
+  await page.locator('.loop-reader-toggle').click();
+  await page.getByRole('button', { name: '闭环卡片', exact: true }).click();
+  await page.getByRole('button', { name: '出卡 · 拒绝并保留原库存', exact: true }).click();
+  await page.getByRole('button', { name: '取卡 · 库存未变化', exact: true }).waitFor();
+  report.checks.push('混合图三类步骤切换，直接步按 ID 出卡');
+  const blob = git(mixedProject, 'rev-parse', `${mixedSource.commit}:checkout.mjs`).trim();
+  const object = path.join(mixedProject, '.git/objects', blob.slice(0, 2), blob.slice(2));
+  const backup = path.join(run, 'checkout-object');
+  await rename(object, backup);
+  try {
+    await page.close();
+    page = await browser.newPage({ viewport: view });
+    listen();
+    await openReader(page, reader.url + readerTarget);
+    await step('start').locator('.loop-step-explanation').waitFor();
+    const missing = await openSource('start');
+    const alert = missing.getByRole('alert');
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /OBJECT_UNAVAILABLE|GIT_READ_FAILED/u);
+    assert.match(await missing.innerText(), /checkout\.mjs[\s\S]*3–4/u);
+    assert.match(await missing.innerText(), new RegExp(mixedSource.commit));
+    assert.match(await step('start').locator('.loop-step-explanation').innerText(), /还没有被修改/u);
+    report.checks.push('固定 blob 缺失仍读步骤讲解，源码面板显示实际位置与错误');
+  } finally {
+    await rename(backup, object);
+  }
+  assert.deepEqual(report.errors, []);
+} finally {
+  await browser.close();
+  await reader?.server.close();
+  await writeFile(path.join(run, 'result.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify(report));
+}

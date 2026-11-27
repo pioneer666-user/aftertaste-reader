@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { checkDocument, parseDocument } from '../core/document-blocks.js';
 import { parseSavedLoop } from '../core/loops.js';
 import type { DocumentService } from './document-blocks.js';
+import type { ErrorContext } from './fixed-source.js';
 import type { LoopService, LoopStore } from './loops.js';
 
 export class RevisionError extends Error {
   readonly nextStep = '核对指定项目、目标和最新原文，再决定是否重试。';
-  constructor(readonly code: string, message: string, readonly context: Record<string, string> = {}) { super(message); }
+  constructor(readonly code: string, message: string, readonly context: ErrorContext = {}) { super(message); }
 }
 
 function checkBase(raw: string, actual: string | undefined, commit: string, expected: string) {
@@ -65,8 +66,13 @@ export async function reviseStep(loops: LoopService, store: Pick<LoopStore, 'rea
   const candidate = (saved.raw.startsWith('\uFEFF') ? '\uFEFF' : '') +
     JSON.stringify(data, null, 2).replace(/\n/gu, newline) + newline;
   const checked = await loops.readSources(saved.projectRoot, parseSavedLoop(candidate, id), step);
-  if (!checked.mechanicallyValid) throw new RevisionError('REVISION_INVALID', '闭环固定源码校验失败。',
-    { reason: checked.sources.find(s => s.status === 'unavailable')?.error.code ?? '' });
+  const failure = checked.sources.find(source => source.status === 'unavailable');
+  if (failure) {
+    const { reason: sourceReason, ...location } = failure.error.context;
+    throw new RevisionError('REVISION_INVALID', '闭环固定源码校验失败。', {
+      ...location, reason: failure.error.code, ...(sourceReason === undefined ? {} : { sourceReason }),
+    });
+  }
   await replace(project, `docs/aftertaste/loops/${id}/current/loop.json`, expected, candidate);
   const result = await store.read(project, id);
   if (result.raw !== candidate) throw new RevisionError('REVISION_READBACK', '发布后的读回与候选不符。');

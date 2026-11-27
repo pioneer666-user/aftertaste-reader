@@ -29,6 +29,13 @@ node tests/fixtures/loop-authoring.mjs $trial
 3. 从交付的起读步骤打开画布，读到分支，点开源码对照。让 HEAD 前进并在工作区修改同一段，再重开阅读器，从目录进入这张图，比对显示的仍是原提交所选行段。
 4. 在另一个用例中，只为一处生成有效文件讲解，另一处继续直接引用。逐步核原块折叠项、真实行号及同提交的步骤修订。对范围越界的草稿检查失败定位，修正后用同一 ID 重新创建。
 
+构建后可串行重跑固定样例和 Edge 页面检查。脚本为各场景新建隔离项目，将结果留在 `.local/D064/`。核对已生成的试读副本时，可把 `AFTERTASTE_TRIAL_PROJECT` 设为其绝对项目路径。
+
+```powershell
+node --test --test-concurrency=1 tests/integration/loop-source-ranges.test.mjs
+node tests/browser/loop-source-ranges.mjs
+```
+
 ## D053 · 两图试读
 
 在仓库根运行 `npm run build`，再执行 `node tests/browser/switch-legends.mjs`。脚本以隔离的固定源码项目验证两图。此分册核对的场景为读回 quantity-outcomes 的问句、两个步骤及固定源码。
