@@ -189,3 +189,12 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 - [x] T052 [US7] 在 `tests/browser/` 以桌面 Edge 检查 SC-020 的往返、中断、卡包及延迟保存，固定可重开的库存试读入口。
 
 **Dependencies & Execution Order** 先定 T049 的输入预期，再由 T050 提供 T051 的步骤入口，最后串行验证 T052。
+
+## D066 · User Story 8 答卷交易接力（P1）
+
+按下列顺序实施，沿用 US7 的镜头、布局保存及隔离回归。
+
+- [x] T053 [US8] 在 `src/application/loop-reader.ts` 返回用卡标志和推导入口，以 `tests/unit/loop-tutorial.test.mjs` 和 `tests/integration/loop-tutorial.test.mjs` 核同图读取与局部诊断（FR-023）。
+- [x] T054 [US8] 将 `src/web/LoopCards.vue` 的确认、发卡与拾取接到 `src/web/DependencyCanvas.vue` 的入步、接演、快进与退出，保护实际所得并撤销旧动作（FR-023—024）。
+- [x] T055 [US8] 在 `tests/browser/loop-tutorial-trades.mjs` 以 `tests/fixtures/` 生成的答卷和库存项目验证接力、中断、单次结算、换图及磁盘边界（SC-021—022）。
+- [x] T056 [US8] 更新 `docs/usage/file-reader.md` 及 008 播放说明，交回独立桌面答卷试读入口（FR-023—024）。

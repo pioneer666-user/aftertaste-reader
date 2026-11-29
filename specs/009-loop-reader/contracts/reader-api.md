@@ -38,4 +38,4 @@ GET /api/loops/:id 的 result.loop.nodes 可有 annotation；依据对应 node_i
 
 闭环画布 GET 响应可附 `result.cards`，即已校验 [008 卡片成品](../../008-loop-authoring/data-model.md#card-authoring)。无卡时省略，坏文件附 `cardsProblem` 并保留画布和源码入口。布局版本和写入独立于卡片；收发活动没有 HTTP 写请求。
 
-D065 的同图 GET 可附 `tutorial`。`status: ready` 带标题与逐步入口，`status: cards` 表示该稿合法且需要卡片播放器。缺文件省略该字段。无效或无法读取时附 `tutorialProblem`，保留图、固定源码、布局与独立卡包。布局 PUT 契约沿用原字段和修订。
+同图 GET 可附 `tutorial`。合法稿返回 `status: ready`、标题、逐步入口及 `usesCards`。该标志只看教程原稿是否指定过手牌或交易，显式空手也计入。缺文件省略该字段。无效或无法读取时附 `tutorialProblem`，保留图、固定源码、布局与独立卡包。布局 PUT 契约沿用原字段和修订。

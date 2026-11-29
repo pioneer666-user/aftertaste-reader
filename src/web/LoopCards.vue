@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue';
 import type { LoopCards, LoopTrade as TradeRule } from '../core/loop-cards.js';
+import type { TutorialStep } from '../core/loop-tutorial.js';
 import { translate, type Language } from './i18n.js';
 import LoopCardFace from './LoopCardFace.vue';
 import LoopTrade from './LoopTrade.vue';
@@ -10,7 +11,7 @@ import { playCardSound } from './loop-card-sounds.js';
 import './loop-cards.css';
 
 const props = defineProps<{ deck: LoopCards; graph: HTMLElement; visible: boolean; language: Language }>();
-const emit = defineEmits<{ busy: [value: boolean] }>();
+const emit = defineEmits<{ busy: [value: boolean]; advance: [] }>();
 const t = (key: string) => translate(props.language, key);
 const layer = ref<HTMLElement>(), dialog = ref<HTMLElement>();
 const faces = computed(() => new Map(props.deck.cards.map(card => [card.id, card])));
@@ -36,6 +37,59 @@ const matches = computed(() => {
 });
 const track = ref<HTMLElement>(), trackWidth = ref(1);
 const issued = ref(new Set<string>());
+const cue = ref<TradeRule>();
+const completed = ref(false), playing = ref(false);
+const phase = ref<'input' | 'issue' | 'ground' | 'compare' | 'confirm' | 'result'>();
+const guideNode = computed(() => !completed.value ? cue.value?.node : undefined);
+const result = ref<{ rule: string; text: string; serial: number }>();
+const sourceCards = (node: string) => [...new Set(props.deck.trades.filter(rule => !rule.input && rule.node === node).flatMap(rule => rule.outputs))];
+// Once dealt, a card leaves this visit's pickup list even if the reader later spends it.
+let awaitingPickup: Set<string> | undefined;
+let skipping = false, serial = 0, epoch = 0, timer = 0, settledAt = 0, groundReady = 0;
+const flights = new Set<Animation>();
+function trackFlight(flight: Animation) {
+  flights.add(flight);
+  const forget = () => flights.delete(flight);
+  flight.addEventListener('finish', forget, { once: true });
+  flight.addEventListener('cancel', forget, { once: true });
+  return flight;
+}
+function afterRender(action: () => void) {
+  const visit = epoch;
+  void nextTick(() => { if (visit === epoch) action(); });
+}
+function stopPlaying() {
+  clearTimeout(timer);
+  skipping = false;
+  playing.value = false;
+  phase.value = undefined;
+}
+function interrupt() {
+  epoch++;
+  stopPlaying();
+  drag.value = undefined;
+  for (const flight of flights) flight.cancel();
+  flights.clear();
+  rope.settle();
+}
+function leaveStep() {
+  if (pending.value?.input && !hand.value.has(pending.value.input.card)) close(false);
+  interrupt();
+  cue.value = undefined;
+  awaitingPickup = undefined;
+  completed.value = false;
+  result.value = undefined;
+}
+function enterStep(step: TutorialStep) {
+  leaveStep();
+  arrange(step.hand ?? []);
+  cue.value = props.deck.trades.find(rule => rule.id === step.trade?.id);
+  if (step.trade?.mode === 'compare') openTrade(cue.value!);
+}
+function openTrade(trade: TradeRule) {
+  pending.value = trade;
+  if (!playing.value) afterRender(() => { if (pending.value === trade) dialog.value?.focus({ preventScroll: true }); });
+}
 function dropStep(x: number, y: number) {
   const step = document.elementFromPoint(x, y)?.closest<HTMLElement>('.loop-node');
   return step && props.graph.contains(step) ? step.dataset.step : undefined;
@@ -80,20 +134,23 @@ function nextSlot() {
   }
   return left + width / 2;
 }
-function reset() {
-  hand.value = new Map(props.deck.initial_cards.map((id, i, all) => [id, (i + 1) / (all.length + 1)]));
+function arrange(cards: string[]) {
+  hand.value = new Map(cards.map((id, i, all) => [id, (i + 1) / (all.length + 1)]));
   ground.value.clear();
   issued.value.clear();
+  groundReady = settledAt = 0;
   close(false);
-  drag.value = undefined;
 }
-watch(() => JSON.stringify(props.deck), reset, { immediate: true });
+watch(() => JSON.stringify(props.deck), () => {
+  leaveStep();
+  arrange(props.deck.initial_cards);
+}, { immediate: true });
 watch(() => props.visible, visible => {
   if (visible) rope.pluck(hand.value.keys(), 8);
-  else { close(false); drag.value = undefined; rope.settle(); }
+  else { interrupt(); close(false); }
 });
-watchEffect(() => emit('busy', !!(pending.value || full.value || drag.value)));
-onUnmounted(() => { rope.settle(); emit('busy', false); });
+watchEffect(() => emit('busy', !!(pending.value || full.value || drag.value || playing.value)));
+onUnmounted(() => { leaveStep(); emit('busy', false); });
 
 // The canvas owns node positions and zoom. Observe its rendered geometry only while the tool is open.
 watchEffect(cleanup => {
@@ -138,7 +195,7 @@ const dialogAt = computed(() => {
   return { left: clamp(x, 8, size.value.w - w - 8) + 'px', top: clamp(y, 8, size.value.h - h - 8) + 'px' };
 });
 function animate(el: HTMLElement | undefined | null, frames: Keyframe[], duration: number, delay = 0) {
-  if (el && !reduced()) return el.animate(frames, { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.2,.75,.22,1)' });
+  if (el && !skipping && !reduced()) return trackFlight(el.animate(frames, { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.2,.75,.22,1)' }));
 }
 function fly(el: HTMLElement | undefined | null, from: { x: number; y: number }, duration: number, delay = 0, arc = true) {
   if (!el || reduced()) return;
@@ -152,7 +209,7 @@ function fly(el: HTMLElement | undefined | null, from: { x: number; y: number },
   ], duration, delay);
 }
 function spit(el: HTMLButtonElement | undefined | null, source: DOMRect, order: number) {
-  if (!el || reduced()) return;
+  if (!el || skipping || reduced()) return;
   const end = el.getBoundingClientRect();
   const dx = source.x + source.width * .52 - (end.x + end.width / 2);
   const dy = source.y + source.height * .55 - (end.y + end.height / 2);
@@ -167,30 +224,44 @@ function spit(el: HTMLButtonElement | undefined | null, source: DOMRect, order: 
       visibility: i === 0 ? 'hidden' : 'visible' };
   });
   el.inert = true;
-  const flight = el.animate(frames, { duration: 440 + 60 * order, delay: 145, fill: 'backwards' });
+  const flight = trackFlight(el.animate(frames, { duration: 440 + 60 * order, delay: 145, fill: 'backwards' }));
   flight.onfinish = flight.oncancel = () => { el.inert = false; };
 }
 function issue(node: string) {
-  if (!props.visible || pending.value || full.value || drag.value) return;
+  if (pending.value || full.value || drag.value) return;
   playCardSound('deal');
   const source = stepElement(node), box = source?.getBoundingClientRect();
-  if (source && !reduced()) source.animate([
+  if (source && !skipping && !reduced()) trackFlight(source.animate([
     { transform: 'none' }, { transform: 'scale(1.08,.85) translateY(3px)', offset: .24 },
     { transform: 'scale(.95,1.07) translateY(-3px)', offset: .52 },
     { transform: 'scale(1.02,.98)', offset: .76 }, { transform: 'none' },
-  ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' });
+  ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' }));
   let order = 0;
-  for (const trade of props.deck.trades.filter(rule => rule.node === node && !rule.input)) {
-    for (const id of trade.outputs) {
-      if (ground.value.has(id) || hand.value.has(id)) continue;
-      ground.value.set(id, node);
-      issued.value.add(node);
-      const index = order++;
-      if (box) nextTick(() => spit(token(id), box, index));
-    }
+  const ids = sourceCards(node);
+  for (const id of ids) {
+    if (ground.value.has(id) || hand.value.has(id)) continue;
+    ground.value.set(id, node);
+    issued.value.add(node);
+    const index = order++;
+    if (box) afterRender(() => spit(token(id), box, index));
+  }
+  if (cue.value?.node === node && !cue.value.input && !completed.value) {
+    awaitingPickup = new Set(ids.filter(id => ground.value.has(id)));
+    groundReady = performance.now() + (reduced() ? 160 : 600 + 60 * order);
+    checkPickup();
   }
 }
-defineExpose({ issue, issued, matches, hovered });
+function markResult(rule: TradeRule, ids: string[]) {
+  completed.value = true;
+  result.value = { rule: rule.id, serial: ++serial, text: t(rule.input ? 'tutorialSettled' : 'tutorialPickup') + ' · ' +
+    (rule.destination ?? ids.map(id => faces.value.get(id)!.name).join('、')) };
+  settledAt = performance.now() + (reduced() ? 280 : 780);
+}
+function checkPickup() {
+  const rule = cue.value;
+  if (rule && awaitingPickup?.size === 0 && !completed.value) markResult(rule, sourceCards(rule.node));
+}
+defineExpose({ issue, issued, matches, hovered, enterStep, leaveStep, interrupt, advance, playing, completed, guideNode });
 const loose = computed(() => {
   const counts = new Map<string, number>();
   return [...ground.value].flatMap(([id, node]) => {
@@ -204,10 +275,12 @@ const loose = computed(() => {
 function hang(id: string, at: number, from?: { x: number; y: number }, tossed = true) {
   ground.value.delete(id);
   hand.value.set(id, at);
-  nextTick(() => {
+  if (awaitingPickup?.delete(id)) checkPickup();
+  afterRender(() => {
     const el = token(id);
+    const visit = epoch;
     const catchCard = () => {
-      if (props.visible && token(id) === el && hand.value.get(id) === at) {
+      if (visit === epoch && props.visible && token(id) === el && hand.value.get(id) === at) {
         rope.pluck(hand.value.keys(), 11, id, at < .5 ? 10 : -10);
         playCardSound('clip');
       }
@@ -221,30 +294,126 @@ function close(focus = true) {
   const id = pending.value?.input?.card || full.value;
   pending.value = undefined;
   full.value = '';
-  if (focus && id) nextTick(() => token(id)?.focus({ preventScroll: true }));
+  if (focus && id) afterRender(() => token(id)?.focus({ preventScroll: true }));
 }
-function confirm() {
+function confirm(fast = false) {
   const trade = pending.value;
-  if (!trade?.input || !hand.value.has(trade.input.card)) return;
+  if (!trade?.input) return;
+  const designated = trade.id === cue.value?.id;
+  if (designated && completed.value) { close(false); return; }
+  if (!hand.value.has(trade.input.card)) {
+    if (!designated || !playing.value) return;
+    if (trade.input.use === 'show') hand.value.set(trade.input.card, nextSlot());
+  }
   const box = stepElement(trade.node)?.getBoundingClientRect();
   const origin = box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   close(false);
   if (trade.input.use === 'consume') hand.value.delete(trade.input.card);
   playCardSound('trade');
   for (const id of trade.outputs) if (!hand.value.has(id)) hang(id, nextSlot(), origin);
-  nextTick(() => (token(trade.outputs[0] ?? trade.input!.card) ?? stepElement(trade.node))?.focus({ preventScroll: true }));
+  if (designated) {
+    markResult(trade, trade.outputs);
+    if (playing.value) finishResult(fast);
+  }
+  if (!playing.value) afterRender(() => (token(trade.outputs[0] ?? trade.input!.card) ?? stepElement(trade.node))?.focus({ preventScroll: true }));
+}
+function pickup(id: string) {
+  if (!ground.value.has(id)) return;
+  playCardSound('lift');
+  const bounds = token(id)?.getBoundingClientRect();
+  hang(id, nextSlot(), bounds && { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
 }
 function activate(id: string) {
-  if (pending.value || full.value) return;
+  if (playing.value || pending.value || full.value) return;
   if (ground.value.has(id)) {
-    playCardSound('lift');
-    const bounds = token(id)?.getBoundingClientRect();
-    hang(id, nextSlot(), bounds && { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
-    nextTick(() => token(id)?.focus({ preventScroll: true }));
-  } else { full.value = id; nextTick(() => dialog.value?.focus({ preventScroll: true })); }
+    pickup(id);
+    afterRender(() => token(id)?.focus({ preventScroll: true }));
+  } else { full.value = id; afterRender(() => dialog.value?.focus({ preventScroll: true })); }
+}
+function later(delay: number, action: () => void) {
+  clearTimeout(timer);
+  const visit = epoch;
+  timer = window.setTimeout(() => { if (epoch === visit && playing.value) action(); }, Math.max(0, delay));
+}
+function finishResult(fast: boolean) {
+  phase.value = 'result';
+  later(fast ? 200 : Math.max(0, settledAt - performance.now()), () => {
+    stopPlaying();
+    emit('advance');
+  });
+}
+function advance() {
+  const rule = cue.value;
+  if (!rule) return;
+  const fast = playing.value;
+  if (fast) {
+    skipping = true;
+    for (const flight of flights) flight.finish();
+  }
+  if (fast && phase.value === 'result') {
+    // Repeated clicks share the same pending step change.
+    if (settledAt > performance.now() + 200) {
+      settledAt = performance.now() + 200;
+      finishResult(true);
+    }
+    return;
+  }
+  clearTimeout(timer);
+  playing.value = true;
+  drag.value = undefined;
+  full.value = '';
+  if (pending.value?.id !== rule.id) close(false);
+  if (completed.value) { finishResult(fast); return; }
+
+  if (!rule.input) {
+    const collect = () => {
+      for (const id of awaitingPickup ?? []) pickup(id);
+      finishResult(fast);
+    };
+    const dispense = () => {
+      phase.value = 'ground';
+      if (!awaitingPickup) issue(rule.node);
+      if (fast) collect();
+      else later(Math.max(160, groundReady - performance.now()), collect);
+    };
+    if (awaitingPickup || fast) dispense();
+    else { phase.value = 'issue'; later(reduced() ? 160 : 320, dispense); }
+    return;
+  }
+  const settle = () => {
+    if (completed.value) finishResult(fast);
+    else confirm(fast);
+  };
+  const press = () => {
+    phase.value = 'confirm';
+    if (fast) settle();
+    else later(reduced() ? 160 : 240, settle);
+  };
+  const compare = () => {
+    if (completed.value) { finishResult(fast); return; }
+    if (!pending.value) openTrade(rule);
+    phase.value = 'compare';
+    if (fast) press();
+    else later(reduced() ? 300 : 780, press);
+  };
+  if (pending.value?.id === rule.id) press();
+  else if (fast) compare();
+  else {
+    phase.value = 'input';
+    afterRender(() => {
+      const ghost = layer.value?.querySelector<HTMLElement>('.tutorial-input');
+      const origin = (token(rule.input!.card) ?? track.value)?.getBoundingClientRect();
+      if (origin) fly(ghost, { x: origin.x + origin.width / 2, y: origin.y + origin.height / 2 }, 360);
+    });
+    later(reduced() ? 180 : 440, compare);
+  }
+}
+function cancelDialog() {
+  stopPlaying();
+  close();
 }
 function start(e: PointerEvent, id: string) {
-  if (e.button !== 0 || !e.isPrimary || drag.value || pending.value || full.value) return;
+  if (playing.value || e.button !== 0 || !e.isPrimary || drag.value || pending.value || full.value) return;
   const el = e.currentTarget as HTMLElement;
   el.setPointerCapture(e.pointerId);
   drag.value = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, tilt: 0, moved: false };
@@ -272,15 +441,19 @@ function release(e: PointerEvent) {
   if (at !== undefined) {
     hang(d.id, at, { x, y }, false); return;
   }
-  if (trade) { pending.value = trade; nextTick(() => dialog.value?.focus({ preventScroll: true })); return; }
+  if (trade) {
+    if (trade.id !== cue.value?.id || !completed.value) openTrade(trade);
+    return;
+  }
   playCardSound('return');
   if (canvasNode) animate(stepElement(canvasNode), [{translate:'0'}, {translate:'-6px'}, {translate:'6px'}, {translate:'-4px'}, {translate:'3px'}, {translate:'0'}], 380);
   const returning = fly(token(d.id), {x, y}, 340, 0, false);
-  if (returning) returning.onfinish = () => { if (props.visible && hand.value.has(d.id)) rope.pluck(hand.value.keys(), 5); };
+  const visit = epoch;
+  if (returning) returning.onfinish = () => { if (visit === epoch && props.visible && hand.value.has(d.id)) rope.pluck(hand.value.keys(), 5); };
 }
 function escape(e: KeyboardEvent) {
   if (e.key !== 'Escape' || !(pending.value || full.value || drag.value)) return;
-  e.preventDefault(); e.stopImmediatePropagation(); drag.value = undefined; close();
+  e.preventDefault(); e.stopImmediatePropagation(); drag.value = undefined; cancelDialog();
 }
 watchEffect(cleanup => {
   if (!props.visible) return;
@@ -290,7 +463,7 @@ watchEffect(cleanup => {
 </script>
 <template>
   <div v-show="visible" ref="layer" class="cards-layer" @pointermove="move" @pointerup="release" @pointercancel="drag = undefined"
-    @lostpointercapture="drag = undefined" :data-dragging="drag?.moved || undefined">
+    @lostpointercapture="drag = undefined" :data-dragging="drag?.moved || undefined" :data-demo-phase="phase">
     <div class="cards-rope" :aria-label="t('cardsHand')" role="group">
       <svg aria-hidden="true">
         <path class="cord-shadow" :d="cordPath" transform="translate(0 3)"/><path class="cord" :d="cordPath"/>
@@ -299,7 +472,7 @@ watchEffect(cleanup => {
       </svg>
       <div ref="track" class="hang-track">
         <button v-for="[id, at] in hand" :key="id" class="card-token hung" :data-token="id" :data-color="faces.get(id)!.color"
-          :class="{ lifted: drag?.moved && drag.id === id }" :style="{left: (at * 100) + '%', top: ropeY(at) + 'px', '--angle': cardAngle(id, at) + 'deg'}"
+          :class="{ lifted: (drag?.moved && drag.id === id) || (phase === 'input' && cue?.input?.card === id), 'tutorial-held': !completed && cue?.input?.card === id }" :style="{left: (at * 100) + '%', top: ropeY(at) + 'px', '--angle': cardAngle(id, at) + 'deg'}"
           :aria-label="faces.get(id)!.category + ' · ' + faces.get(id)!.name" @pointerdown="start($event, id)" @click="!$event.detail && activate(id)">
           <LoopCardPaper :card="faces.get(id)!"/><small class="token-tip"><b>{{ faces.get(id)!.name }}</b><code>{{ faces.get(id)!.preview || faces.get(id)!.body }}</code></small>
         </button>
@@ -318,10 +491,17 @@ watchEffect(cleanup => {
     </span>
     <div v-if="drag?.moved" class="card-token card-ghost" aria-hidden="true" :data-color="faces.get(drag.id)!.color"
       :style="{ '--drag-x': drag.x + 'px', '--drag-y': drag.y + 'px', '--tilt': drag.tilt + 'deg' }"><LoopCardPaper :card="faces.get(drag.id)!"/></div>
-    <section v-if="pending?.input || full" ref="dialog" class="card-dialog" :class="{ 'card-full': full }" :style="pending ? dialogAt : {}"
+    <div v-if="phase === 'input' && cue?.input" class="card-token tutorial-input" aria-hidden="true" :data-color="faces.get(cue.input.card)!.color"
+      :style="{ left: clamp((steps.get(cue.node)?.x ?? size.w / 2) + 40, 8, size.w - 152) + 'px', top: clamp(steps.get(cue.node)?.y ?? size.h / 2, 8, size.h - 70) + 'px' }">
+      <LoopCardPaper :card="faces.get(cue.input.card)!"/>
+    </div>
+    <p v-if="cue && (result || playing)" class="tutorial-trade-status" role="status" :key="result?.serial" :data-settled-trade="result?.rule">
+      {{ result?.text ?? t('tutorialDemo') }}
+    </p>
+    <section v-if="pending?.input || full" ref="dialog" class="card-dialog" :class="{ 'card-full': full, 'tutorial-press': phase === 'confirm' }" :style="pending ? dialogAt : {}"
       role="dialog" tabindex="-1" :aria-label="full ? faces.get(full)!.name : t('cardsConfirm')">
       <LoopTrade v-if="pending?.input" :trade="pending" :faces="faces" :language="language"
-        :title="stepElement(pending.node)?.querySelector('span')?.textContent || ''" @cancel="close()" @confirm="confirm" />
+        :title="stepElement(pending.node)?.querySelector('span')?.textContent || ''" @cancel="cancelDialog" @confirm="confirm" />
       <template v-else-if="full"><LoopCardFace :card="faces.get(full)!" :language="language" full />
         <footer><button @click="close()">{{ t('cardsClose') }}</button></footer></template>
     </section>
