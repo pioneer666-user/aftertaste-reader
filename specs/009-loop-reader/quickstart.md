@@ -97,4 +97,4 @@ node tests/browser/loop-reader.mjs
 
 构建后依次运行 `node --test tests/unit/loop-tutorial.test.mjs`、`node --test tests/integration/loop-tutorial.test.mjs`、`node tests/browser/loop-tutorial.mjs`。桌面回归使用 Edge，输出到新的 `.local/D065/edge-*/`。
 
-在库存试读图先选拒绝示例，开始教程，揭晓后退回预测。打开源码、打断换步、退出并移动节点，刷新核实际布局。另以延迟布局响应检查请求快照与实际文件，按任务回执重开桌面候选。
+在库存试读图先选拒绝示例，开始教程，揭晓后退回预测。打开源码、打断换步、退出并移动节点，刷新核实际布局。再按住小地图用键盘退出，或拖着拒绝节点退回预测后松手。核镜头、工具可用状态及布局文件。从末步打开固定源码，退回预测检查旧答案已收起。另以延迟布局响应检查请求快照与实际文件，按任务回执重开桌面候选。

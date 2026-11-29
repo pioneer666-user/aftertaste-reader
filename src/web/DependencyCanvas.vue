@@ -136,6 +136,8 @@ const fixedTool = ref<'hand' | 'select'>('hand');
 const ctrlHeld = ref(false);
 const mapOpen = ref(!window.matchMedia('(max-width: 760px)').matches);
 const mapDragging = ref(false);
+const miniMap = ref<InstanceType<typeof DependencyMiniMap>>();
+let draggedNodeId = '';
 const dots = ref<InstanceType<typeof DependencyDots>>();
 const newGroups = new Set<string>();
 const savedGroupId = ref('');
@@ -706,7 +708,10 @@ function goToStep(index: number) {
   cancelCamera();
   navigationGeneration++;
   emit('readingChoice');
-  if (stepIndex.value < 0) panelOpen.value = false;
+  finishTutorialGestures();
+  readingPanel.value?.closeSource();
+  panelOpen.value = false;
+  selected.value = '';
   stepIndex.value = index;
   exampleName.value = '';
   disclosure.value = undefined;
@@ -714,15 +719,16 @@ function goToStep(index: number) {
   clearSelection();
   selectedEdgeId.value = '';
   layout.value = { ...layout.value, expanded: step.open_switches.map(legendKey) };
-  if (selected.value && !visibleKeys.value.has(selected.value)) {
-    selected.value = '';
-    panelOpen.value = false;
-  }
   render();
   cameraFrame = requestAnimationFrame(() => frameStep(previousFocus === tutorialFocus.value));
 }
+function finishTutorialGestures() {
+  miniMap.value?.endGesture();
+  if (dragging.value) finishDrag();
+}
 function endTutorial() {
   if (stepIndex.value < 0) return;
+  finishTutorialGestures();
   cancelCamera();
   navigationGeneration++;
   if (layout.value) layout.value = { ...layout.value, viewport: { ...viewport.value } };
@@ -1069,6 +1075,7 @@ watchPostEffect(onCleanup => {
 
 function startDrag({ node }: NodeDragEvent) {
   if (!editable.value || !layout.value) return;
+  draggedNodeId = node.id;
   dragDuringTutorial = !!tutorialStep.value;
   dragging.value = true;
   const group = layout.value.groups.find(item => groupNodeId(item.id) === node.id);
@@ -1100,9 +1107,15 @@ function endDrag(event: NodeDragEvent) {
   if (!layout.value) return;
   if (!dragging.value) { render(); return; }
   previewDrag(event);
+  finishDrag();
+}
+
+function finishDrag() {
+  const node = findNode(draggedNodeId);
+  if (!node || !layout.value) { interruptDrag(); return; }
   const moved = dragGroup
-    ? moveMembers(dragGroup.layout.positions, dragGroup.group.members, dragGroup.origin, findNode(event.node.id)!.position)
-    : { [event.node.data.key]: { ...findNode(event.node.id)!.position } };
+    ? moveMembers(dragGroup.layout.positions, dragGroup.group.members, dragGroup.origin, node.position)
+    : { [node.data.key]: { ...node.position } };
   const positions = { ...layout.value.positions, ...moved };
   guides.value = [];
   dragGroup = undefined;
@@ -1263,7 +1276,7 @@ onUnmounted(() => {
               <button type="button" class="tutorial-primary" @click="stepIndex + 1 < lesson.steps.length ? goToStep(stepIndex + 1) : endTutorial()">{{ t(stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : 'tutorialDone') }}</button>
               <button type="button" @click="endTutorial">{{ t('tutorialExit') }}</button>
             </template>
-            <button v-else-if="lesson" type="button" class="tutorial-primary" :disabled="!editable || loading" :title="lesson.title" @click="goToStep(0)">{{ t('tutorialStart') }}</button>
+            <button v-else-if="lesson" type="button" class="tutorial-primary" :disabled="!editable || !idle" :title="lesson.title" @click="goToStep(0)">{{ t('tutorialStart') }}</button>
             <span v-else>{{ t('tutorialCards') }}</span>
           </nav>
           <span v-if="example" class="example-caption" :title="example.name">{{ example.name }}</span>
@@ -1393,7 +1406,7 @@ onUnmounted(() => {
           width: selectionRect.width + 'px', height: selectionRect.height + 'px',
         }"></div>
         <div v-if="hasNodes" class="canvas-dock">
-          <DependencyMiniMap v-if="active && mapOpen" :nodes="mapNodes" :viewport="viewport" :size="paneSize"
+          <DependencyMiniMap v-if="active && mapOpen" ref="miniMap" :nodes="mapNodes" :viewport="viewport" :size="paneSize"
             :label="t('canvasMap')" :hint="t('canvasMapHint')" :enabled="editable"
             @dragging="mapDragging = $event" @navigate="mapNavigate" />
           <div class="canvas-zoom">

@@ -93,9 +93,13 @@ try {
   assert.equal(await graph.locator('[data-route-edge]').count(), 2);
   assert.equal(await graph.locator('[data-tutorial-history]').count(), 1);
   await page.screenshot({ path: path.join(files.run, 'compare.png') });
+  await graph.locator('.tutorial-card').getByRole('button', { name: '对照源码' }).click();
+  await source.waitFor();
   for (let i = 0; i < 4; i++) await back();
   await settle();
   assert.deepEqual(await snap(), prediction);
+  assert.equal(await source.count(), 0);
+  assert.equal(await graph.locator('.canvas-inspector').isVisible(), false);
   await exit();
   await settle();
   assert.equal(await graph.locator('[data-step="reject"]').count(), 0);
@@ -105,6 +109,39 @@ try {
   assert.equal(requests.length, 1);
   assert.equal(await disk(), baseline);
   checks.push('同焦点、图例、跨节点预览、具名示例、固定源码及往返零写入');
+
+  async function heldPointerNavigation(target, action, drag) {
+    const rect = await target.boundingBox();
+    const x = rect.x + rect.width / 3, y = rect.y + rect.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    if (drag) await page.mouse.move(x + 56, y + 25, { steps: 4 });
+    await button(action).focus();
+    await page.keyboard.press('Enter');
+    const stopped = await view();
+    await page.mouse.up();
+    return stopped;
+  }
+  await start();
+  for (let i = 0; i < 3; i++) await next();
+  await settle();
+  const mapExit = await heldPointerNavigation(graph.locator('.dependency-minimap'), '退出教程', false);
+  await settle();
+  assert.equal(await view(), mapExit);
+  assert.equal(requests.length, 1);
+  assert.equal(await disk(), baseline);
+  await start();
+  for (let i = 0; i < 3; i++) await next();
+  await settle();
+  await heldPointerNavigation(graph.locator('[data-step="reject"]'), '上一步', true);
+  await settle();
+  assert.equal(await graph.locator('[data-step="reject"]').count(), 0);
+  await exit();
+  assert.equal(await button('缩小画布').isEnabled(), true);
+  assert.equal(await button('刷新图和布局').isEnabled(), true);
+  assert.equal(requests.length, 1);
+  assert.equal(await disk(), baseline);
+  checks.push('按住小地图退出后松手、拖着即将隐藏的节点回退、预测步收起旧答案与源码');
 
   for (const mode of ['success', 'failure']) {
     const before = requests.length, oldDisk = await disk();

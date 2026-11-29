@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { unlink, writeFile } from 'node:fs/promises';
 import { createTutorialProject, sample, stockTutorial } from '../fixtures/loop-tutorial.mjs';
 import { startTestReader, readerFetch } from '../fixtures/reader-session.mjs';
@@ -42,6 +44,14 @@ test('正式 GET 区分可播放、缺失、用卡及定位诊断，重新读取
       assert.ok(reading.result.cards && reading.result.sources.length);
       assert.equal(reading.graphVersion, version);
     }
+    const invalidText = Buffer.from(JSON.stringify(stockTutorial).replace(stockTutorial.steps[0].text, 'byte-marker'));
+    invalidText[invalidText.indexOf('byte-marker')] = 0xff;
+    await writeFile(files.tutorial, invalidText);
+    assert.equal((await get()).tutorialProblem.context.reason, 'UTF8');
+    const design = spawnSync(process.execPath, ['scripts/check-tutorial-design.mjs', files.tutorial,
+      path.join(files.directory, 'current/loop.json')], { encoding: 'utf8', windowsHide: true });
+    assert.equal(design.status, 1);
+    assert.ok(design.stderr.includes(files.tutorial));
     await unlink(files.deck);
     await set(withHand);
     assert.match((await get()).tutorialProblem.context.field, /hand$/);

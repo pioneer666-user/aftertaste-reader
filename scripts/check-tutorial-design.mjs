@@ -11,7 +11,7 @@ const sample = path.join(feature, 'examples/stock-tutorial');
 
 function readJson(file) {
   try {
-    return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file)));
   } catch (error) {
     throw new Error(`${file}: ${error.message}`);
   }

@@ -65,6 +65,9 @@ function end() {
   emit('dragging', false);
 }
 
+// Navigation keeps the current view and retires the old pointer before its release.
+defineExpose({ endGesture: end });
+
 function cancel() {
   if (gesture.value) emit('navigate', gesture.value.view, false);
   end();
