@@ -47,3 +47,31 @@ node tests/browser/loop-source-ranges.mjs
 ## D060
 
 从 [闭环卡片指南](../../skills/aftertaste-reader/references/loops.md#制作闭环卡片) 使用正式命令制作和读回。在同图将卡面文字改一处再写入；依次提交坏节点、坏卡 ID、重复 ID、同节点同输入的第二笔交易，检查各字段及修订成品保持完整。用 `node --test tests/integration/loop-cards.test.mjs` 重走合成案例。
+
+<a id="tutorial-format-trial"></a>
+
+## 验证自己编的 tutorial.json
+
+在开发仓库根使用项目支持的 Node 版本和已有依赖，先确保 `npm run build` 已得到本版 `dist/core/`。用下面的只读设计工具看每一步推导出的状态。教程播放、作品写入和正式产品命令另行接入。
+
+```text
+node scripts/check-tutorial-design.mjs
+node scripts/check-tutorial-design.mjs <tutorial.json> <已保存的loop.json> [cards.json]
+```
+
+不带参数时，工具读[六步教程](examples/stock-tutorial/tutorial.json)，在内存给 [D064 库存图](../../tests/fixtures/loop-source-ranges.mjs) 加上[两个分支开关](examples/stock-tutorial/switches.json)，并用[配套卡包](examples/stock-tutorial/cards.json)查交易。原 D064 试读项目无需改动。自定义输入的闭环须是合法成品；卡包只在教程用卡时必需。
+
+| 步骤 | 镜头 | 展开 | 入口手牌 | 当前强调 |
+| --- | --- | --- | --- | --- |
+| 1 起点 | start | 无 | request-three | 无 |
+| 2 预测 | decision | 无 | request-three | start → decision |
+| 3 揭晓 | decision | 拒绝 | request-three | decision → reject，焦点浮卡解释本轮数量 |
+| 4 拒绝 | reject | 拒绝 | request-three | decision → reject，提示拒绝交易 |
+| 5 换输入 | decision | 拒绝 | request-two | 无，之前讲过的拒绝线降亮 |
+| 6 成功 | reserve | 拒绝、通过 | request-two | start → decision → reserve，提示预留交易 |
+
+**三组反例可在副本上试。** 把第 5 步写成高亮 `reject → decision`，应报不存在的有向边；把第 3 步的 `open_switches` 改成空数组，应报拒绝边不可见；把第 4 步的 `hand` 设为只有 `request-two`，应报交易所需的 `request-three` 缺失。改成只在某一步聚焦 `{"legend":"show-reject"}`，镜头引用应可通过。
+
+第 4 步点「下一步」，读者会先看到拒绝回执到手，随后第 5 步用新的请求卡开第二轮。已经亲手换到回执时直接换轮。向后回到第 4 步只恢复入口；当场退出则保留实际手牌。此处描述拟接入的播放器行为。
+
+**供独立讲解 AI 试写。** 给一个全新会话本协议和另一个项目的固定源码，加一个具体读者问题。让它自行选行、制图、读回并排教程。用设计工具查真实引用，再请读者指出一次分支的决定性行段，指出哪次停顿或预览提前泄露了结果。机械通过和读者判断分别记录。

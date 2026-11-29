@@ -1,0 +1,49 @@
+{
+  "format": "aftertaste-loop-tutorial/v1",
+  "title": "库存只剩 2 件，哪一次下单会扣库存？",
+  "steps": [
+    {
+      "id": "request-three", "title": "第一次请求，要 3 件",
+      "focus": { "node": "start" },
+      "text": "从库存 2 件开始。请求到了下单入口，此时库存仍是 2。",
+      "hand": ["request-three"]
+    },
+    {
+      "id": "predict", "title": "这次会扣库存吗？",
+      "focus": { "node": "decision" },
+      "text": "手里的请求是 3 件，库存是 2 件。先想一想，这次请求会在哪里结束？",
+      "highlight": [{ "from": "start", "to": "decision" }]
+    },
+    {
+      "id": "reveal-rejection", "title": "3 超过了 2，走拒绝分支",
+      "focus": { "node": "decision" },
+      "text": "请求 3 件，库存只有 2 件，库存检查返回未通过。下单函数随即返回拒绝结果，扣库存的那一行没有执行。",
+      "open_switches": ["show-reject"],
+      "highlight": [{ "from": "decision", "to": "reject" }]
+    },
+    {
+      "id": "read-rejection", "title": "提前返回，库存仍为 2",
+      "focus": { "node": "reject" },
+      "text": "把请求卡拖过来，看看返回值和库存。也可以点下一步，看教程换出这张拒绝回执。",
+      "highlight": [{ "from": "decision", "to": "reject" }],
+      "trade": { "id": "reject-request" }
+    },
+    {
+      "id": "retry-with-two", "title": "重新从库存 2 开始，这次只要 2 件",
+      "focus": { "node": "decision" },
+      "text": "换一笔独立请求。刚才的拒绝路线留在图上，这一次需求恰好等于库存。",
+      "hand": ["request-two"]
+    },
+    {
+      "id": "read-reservation", "title": "刚好够：预留成功，剩余 0",
+      "focus": { "node": "reserve" },
+      "text": "等于库存也能通过检查。这一次下单走到扣减，把 2 件减到 0，再返回剩余量。",
+      "open_switches": ["show-reject", "show-reserve"],
+      "highlight": [
+        { "from": "start", "to": "decision" },
+        { "from": "decision", "to": "reserve" }
+      ],
+      "trade": { "id": "reserve-request" }
+    }
+  ]
+}

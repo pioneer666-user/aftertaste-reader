@@ -1,0 +1,16 @@
+[
+  {
+    "type": "switch",
+    "id": "show-reject",
+    "question": "请求超过库存时，会发生什么？",
+    "nodes": ["reject"],
+    "edges": [{ "from": "decision", "to": "reject" }]
+  },
+  {
+    "type": "switch",
+    "id": "show-reserve",
+    "question": "请求刚好等于库存时，会发生什么？",
+    "nodes": ["reserve"],
+    "edges": [{ "from": "decision", "to": "reserve" }]
+  }
+]
