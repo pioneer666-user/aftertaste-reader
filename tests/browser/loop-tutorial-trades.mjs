@@ -156,6 +156,22 @@ try {
   await button('开始教程').waitFor(); await hand('guide','record','removed');
   results.push('第一张所得在飞、第二张尚在延迟内退出，两张实有所得留绳，延迟切步取消');
 
+  await page.setViewportSize({ width: 960, height: 780 });
+  await start(); await nextStep(2); await nextStep(3); await popup.waitFor();
+  const pin = await token('record').evaluate(el => el.style.left);
+  await confirm(); await quiet();
+  assert.equal(await token('record').evaluate(el => el.style.left), pin);
+  for (const id of ['record','receipt']) {
+    assert.ok(await token(id).evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector('.token-title b'));
+      const box = range.getBoundingClientRect();
+      return [.1, .5, .9].every(at => el.contains(document.elementFromPoint(box.x + at * box.width, box.y + box.height / 2)));
+    }), id + ' title remains readable');
+  }
+  await exit(); await page.setViewportSize({ width: 1440, height: 900 });
+  results.push('960 × 780 出示后原挂点不动，成绩与回执标题左中右均可命中本卡');
+
   // Hold a real pointer capture while navigating with the keyboard.
   await start(); await nextStep(2); await page.waitForTimeout(400);
   await drag('raw','normalize',false);

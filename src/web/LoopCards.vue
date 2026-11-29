@@ -135,6 +135,15 @@ function nextSlot() {
     const gap = gaps[i]! - gaps[i - 1]!;
     if (gap > width) { left = gaps[i - 1]!; width = gap; }
   }
+  // At the ends only one neighbor needs clearance. Keep every existing pin in place.
+  const paper = track.value?.querySelector('button');
+  if (paper) {
+    const clearance = (paper.offsetWidth + 8) / trackWidth.value;
+    const first = used[0]!, last = used[used.length - 1]!;
+    if (width / 2 < clearance && Math.max(first, 1 - last) > width / 2) {
+      return first >= 1 - last ? Math.max(0, first - clearance) : Math.min(1, last + clearance);
+    }
+  }
   return left + width / 2;
 }
 function arrange(cards: string[], retained?: Map<string, number>) {
