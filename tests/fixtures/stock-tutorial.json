@@ -1,0 +1,85 @@
+{
+  "format": "aftertaste-loop-tutorial/v1",
+  "title": "两件库存，为什么会有两种结局？",
+  "steps": [
+    {
+      "id": "enter",
+      "title": "两次下单，都从两件库存开始",
+      "focus": {
+        "legend": "show-reject"
+      },
+      "text": "先看第一笔：购物车有 **2 件**，顾客要 **3 件**。这个开关旁的问题先留着。下一步，到库存规则看看该怎样判断。"
+    },
+    {
+      "id": "predict",
+      "title": "要三件，库存够吗？",
+      "focus": {
+        "node": "decision"
+      },
+      "highlight": [
+        {
+          "from": "start",
+          "to": "decision"
+        }
+      ],
+      "text": "请求数量是正整数。对照现有的两件库存，预测下单函数接下来会走哪条路。"
+    },
+    {
+      "id": "condition",
+      "title": "把比较结果带回下单函数",
+      "focus": {
+        "node": "decision"
+      },
+      "text": "3 大于 2，库存规则给出 **false**。下单函数收到这个值时，购物车还是原来的那个。"
+    },
+    {
+      "id": "reject",
+      "title": "提前返回，库存仍是两件",
+      "focus": {
+        "node": "reject"
+      },
+      "preview": "reject",
+      "highlight": [
+        {
+          "from": "decision",
+          "to": "reject"
+        }
+      ],
+      "open_switches": [
+        "show-reject"
+      ],
+      "text": "调用者收到拒绝状态。打开源码看看，哪一行让这次下单在扣库存之前结束了？"
+    },
+    {
+      "id": "compare",
+      "title": "回到同一判断，这次只要两件",
+      "focus": {
+        "node": "decision"
+      },
+      "text": "换一笔独立请求。起始库存还是 **2 件**，现在恰好要 **2 件**。回想规则是否允许相等。"
+    },
+    {
+      "id": "reserved",
+      "title": "预留成功，两件库存扣到零",
+      "focus": {
+        "node": "reserve"
+      },
+      "preview": "decision",
+      "highlight": [
+        {
+          "from": "start",
+          "to": "decision"
+        },
+        {
+          "from": "decision",
+          "to": "reserve"
+        }
+      ],
+      "open_switches": [
+        "show-reject",
+        "show-reserve"
+      ],
+      "text": "请求通过，购物车先扣去两件，然后用剩余量 **0** 组成返回值。对照较淡的拒绝路线：上一笔请求在扣减之前已经结束。"
+    }
+  ]
+}

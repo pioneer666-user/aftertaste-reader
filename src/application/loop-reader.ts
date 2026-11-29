@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isLegendKey, isLibrary, legendKey } from '../core/dependency-graph.js';
 import { isNodeId, LoopError, parseSavedLoop } from '../core/loops.js';
+import { loopTutorialPath, resolveTutorial, type TutorialStep } from '../core/loop-tutorial.js';
 import { CanvasLayoutService } from './canvas-layout.js';
 import type { LayoutReading, LayoutStore, LayoutTarget } from './canvas-layout.js';
 import { SourceError, type SourceRepository } from './fixed-source.js';
@@ -27,13 +28,16 @@ export interface LoopRoute {
 export interface LoopCanvasReading extends LayoutReading {
   result: ReadingLoop;
   cardsProblem?: ReaderProblem;
+  tutorial?: { status: 'ready'; title: string; steps: TutorialStep[] } | { status: 'cards'; title: string };
+  tutorialProblem?: ReaderProblem;
 }
 
 export class LoopReaderService {
   private readonly layouts = new CanvasLayoutService();
 
   constructor(private readonly projectRoot: string, private readonly loops: LoopService,
-    private readonly store: Pick<LoopStore, 'read'> & { listIds(projectRoot: string): Promise<string[]> },
+    private readonly store: Pick<LoopStore, 'read'> & { listIds(projectRoot: string): Promise<string[]>;
+      readTutorial(projectRoot: string, id: string): Promise<unknown> },
     private readonly layoutStore: (relativePath: string) => LayoutStore, private readonly repository: Pick<SourceRepository, 'locate'>) {}
 
   async list(): Promise<{ loops: LoopEntry[]; problems: ReaderProblem[] }> {
@@ -114,6 +118,16 @@ export class LoopReaderService {
     } catch (error) {
       if (!(error instanceof LoopError)) throw error;
       reading.cardsProblem = { code: error.code, message: error.message, nextStep: error.nextStep, context: error.context };
+    }
+    try {
+      const value = await this.store.readTutorial(graph.projectRoot, id);
+      if (value !== undefined) {
+        const { title, steps, usesCards } = resolveTutorial(value, graph.loop, loopTutorialPath(id), reading.result.cards);
+        reading.tutorial = usesCards ? { status: 'cards', title } : { status: 'ready', title, steps };
+      }
+    } catch (error) {
+      if (!(error instanceof LoopError)) throw error;
+      reading.tutorialProblem = { code: error.code, message: error.message, nextStep: error.nextStep, context: error.context };
     }
     return reading;
   }

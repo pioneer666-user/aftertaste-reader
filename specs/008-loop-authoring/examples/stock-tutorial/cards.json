@@ -1,0 +1,52 @@
+{
+  "format": "aftertaste-loop-cards/v1",
+  "cards": [
+    {
+      "id": "request-three",
+      "name": "请求 3 件",
+      "category": "下单请求",
+      "color": "theme",
+      "preview": "库存 2 件，请求 3 件",
+      "body": "第一次推演从 **2 件库存**开始。\n\n`cart.available` = 2，`requested` = 3。"
+    },
+    {
+      "id": "request-two",
+      "name": "请求 2 件",
+      "category": "下单请求",
+      "color": "theme",
+      "preview": "库存 2 件，请求 2 件",
+      "body": "第二次推演独立从 **2 件库存**开始。\n\n`cart.available` = 2，`requested` = 2。"
+    },
+    {
+      "id": "rejected-receipt",
+      "name": "拒绝回执",
+      "category": "下单结果",
+      "color": "red",
+      "preview": "拒绝请求，库存仍为 2",
+      "body": "本次返回\n\n```json\n{ \"status\": \"rejected\" }\n```\n\n返回时再看购物车，`cart.available` 仍为 **2**。提前返回发生在扣减之前。"
+    },
+    {
+      "id": "reserved-receipt",
+      "name": "预留回执",
+      "category": "下单结果",
+      "color": "green",
+      "preview": "预留 2 件，剩余 0",
+      "body": "本次返回\n\n```json\n{ \"status\": \"reserved\", \"remaining\": 0 }\n```\n\n刚好预留 2 件。扣减后的 `cart.available` 为 **0**，返回值中的 `remaining` 也为 **0**。"
+    }
+  ],
+  "initial_cards": ["request-three"],
+  "trades": [
+    {
+      "id": "reject-request",
+      "node": "reject",
+      "input": { "card": "request-three", "use": "consume" },
+      "outputs": ["rejected-receipt"]
+    },
+    {
+      "id": "reserve-request",
+      "node": "reserve",
+      "input": { "card": "request-two", "use": "consume" },
+      "outputs": ["reserved-receipt"]
+    }
+  ]
+}

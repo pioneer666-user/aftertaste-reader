@@ -46,7 +46,7 @@ function showAnnotation(showSource: boolean) {
     nextTick(() => sourcePanel.value?.querySelector<HTMLButtonElement>('button')?.focus());
   } else annotationHeading.value?.focus();
 }
-defineExpose({ showAnnotation });
+defineExpose({ showAnnotation, closeSource });
 const stepHeading = ref<HTMLElement>();
 const sourceTrigger = ref<HTMLButtonElement>();
 const sourcePanel = ref<HTMLElement>();

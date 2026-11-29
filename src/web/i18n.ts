@@ -1,6 +1,8 @@
 export type Language = 'zh-CN' | 'en';
 
 const chinese: Record<string, string> = {
+  tutorialStart: '开始教程', tutorialBack: '上一步', tutorialNext: '下一步', tutorialDone: '完成', tutorialExit: '退出教程',
+  tutorialCards: '此教程需要卡片播放，当前可自由读图和交易。',
   loopCards: '闭环卡片', cardsCopy: '复制卡片内容', cardsConsume: '交出', cardsShow: '出示后保留', cardsReceive: '所得', cardsDestination: '去向',
   cardsConfirm: '确认交换', cardsCancel: '取消', cardsFull: '展开全文', cardsLess: '收起全文', cardsClose: '关闭', cardsHand: '手牌',
   cardsDispense: '出卡', cardsDealAgain: '再出卡', cardSounds: '卡片音效', cardsIssue: '取卡', cardsMatch: '可交易',
@@ -155,6 +157,8 @@ const chinese: Record<string, string> = {
 };
 
 const english: Record<string, string> = {
+  tutorialStart: 'Start tutorial', tutorialBack: 'Previous', tutorialNext: 'Next', tutorialDone: 'Finish', tutorialExit: 'Exit tutorial',
+  tutorialCards: 'Card tutorials are not available yet. You can explore the graph and trade cards.',
   loopCards: 'Loop cards', cardsCopy: 'Copy card content', cardsConsume: 'Give up', cardsShow: 'Show and keep', cardsReceive: 'Receive', cardsDestination: 'Destination',
   cardsConfirm: 'Confirm exchange', cardsCancel: 'Cancel', cardsFull: 'Read more', cardsLess: 'Show less', cardsClose: 'Close', cardsHand: 'Hand',
   cardsDispense: 'Deal card', cardsDealAgain: 'Deal again', cardSounds: 'Card sounds', cardsIssue: 'Pick up', cardsMatch: 'Exchange here',
@@ -387,6 +391,7 @@ const problems: Record<string, { zh: readonly [string, string]; en: readonly [st
   GIT_READ_FAILED: { zh: ['Git 读取未完成。', '检查 Git 2.45+、权限、本地对象及读取限制。'], en: ['Git could not complete the read.', 'Check Git 2.45+, permissions, local objects and read limits.'] },
   ACCESS_DENIED: { zh: ['请求来源不允许访问。', '直接打开启动命令输出的本机阅读地址。'], en: ['This request origin is not allowed.', 'Open the local reading URL printed by the start command.'] },
   NOT_FOUND: { zh: ['阅读资源不存在。', '刷新列表并选择已有讲解。'], en: ['The reading resource was not found.', 'Refresh the list and choose an existing explanation.'] },
+  LOOP_TUTORIAL_INVALID: { zh: ['闭环教程无法播放。', '修正教程后重新读取本图。'], en: ['This tutorial cannot be played.', 'Correct the tutorial and refresh the graph.'] },
   METHOD_NOT_ALLOWED: { zh: ['阅读接口仅支持读取。', '使用页面的选择和刷新。'], en: ['The reading endpoint only accepts reads.', 'Use the page file selector or refresh control.'] },
   BOOKMARK_CONFLICT: { zh: ['已保存的书签发生变化。', '查看已保存的内容后重试。'], en: ['The saved bookmark data has changed.', 'Review the saved content, then try again.'] },
   BOOKMARK_NOT_FOUND: { zh: ['这条书签已被移除。', '可复制你的备注，在原块添加新书签。'], en: ['This bookmark has been removed.', 'You can copy your note and add a new bookmark on the block.'] },

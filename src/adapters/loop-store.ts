@@ -7,6 +7,7 @@ import type { LoopStore } from '../application/loops.js';
 import { isLoopId, LoopError } from '../core/loops.js';
 import { dataDirectory, systemCode } from './data-directory.js';
 import { temporaryLoopDirectory } from '../core/project-write-paths.js';
+import { loopTutorialPath } from '../core/loop-tutorial.js';
 import { loopCardsPath } from '../core/loop-cards.js';
 import { replaceCurrent } from './replace-current.js';
 
@@ -140,13 +141,13 @@ export class LoopFileStore implements LoopStore {
     }
   }
 
-  private async cardBytes(projectRoot: string, id: string) {
+  private async companionBytes(projectRoot: string, id: string, file: 'cards.json' | 'tutorial.json') {
     checkedPath(projectRoot, id);
-    const loopPath = loopCardsPath(id);
+    const loopPath = file === 'cards.json' ? loopCardsPath(id) : loopTutorialPath(id);
     const unsafePath = () => unsafe(projectRoot, loopPath);
     try {
       const current = await dataDirectory(projectRoot, directory.concat(id, 'current'), false, unsafePath);
-      const target = path.join(current, 'cards.json');
+      const target = path.join(current, file);
       const entry = await lstat(target).catch(error => {
         if (systemCode(error) !== 'ENOENT') throw error;
         return undefined;
@@ -156,13 +157,24 @@ export class LoopFileStore implements LoopStore {
       return await readFile(target);
     } catch (error) {
       if (error instanceof LoopError) throw error;
-      throw new LoopError('LOOP_READ_FAILED', '无法读取闭环卡片。', '检查成品路径和读取权限。',
+      throw new LoopError('LOOP_READ_FAILED', '无法读取闭环附属资料。', '检查成品路径和读取权限。',
         { projectRoot, loopPath, reason: systemCode(error) });
     }
   }
 
+  async readTutorial(projectRoot: string, id: string) {
+    const bytes = await this.companionBytes(projectRoot, id, 'tutorial.json');
+    if (!bytes) return undefined;
+    const path = loopTutorialPath(id);
+    let raw: string;
+    try { raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { throw new LoopError('LOOP_TUTORIAL_INVALID', '教程无法读取为 UTF-8。', '请使用 UTF-8 保存教程。', { path, field: '$', reason: 'UTF8' }); }
+    try { return JSON.parse(raw) as unknown; }
+    catch { throw new LoopError('LOOP_TUTORIAL_INVALID', '闭环教程不是有效 JSON。', '修正教程后重新读取本图。', { path, field: '$', reason: 'JSON' }); }
+  }
+
   async readCards(projectRoot: string, id: string) {
-    const bytes = await this.cardBytes(projectRoot, id);
+    const bytes = await this.companionBytes(projectRoot, id, 'cards.json');
     if (!bytes) return undefined;
     try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
     catch { throw new LoopError('LOOP_CARDS_INVALID', '闭环卡片无法读取为 UTF-8。', '重新制作这组卡片。',
@@ -170,7 +182,7 @@ export class LoopFileStore implements LoopStore {
   }
 
   async writeCards(projectRoot: string, id: string, raw: string) {
-    const previous = await this.cardBytes(projectRoot, id);
+    const previous = await this.companionBytes(projectRoot, id, 'cards.json');
     await replaceCurrent(projectRoot, loopCardsPath(id), previous ? createHash('sha256').update(previous).digest('hex') : null, raw);
   }
 }

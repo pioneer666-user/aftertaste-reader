@@ -178,3 +178,14 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 - [x] T048 从固定构建运行桌面候选，将起读步骤、重开入口与验证结果写入 `docs/work/2026/11/D064-loop-source-ranges/handoff.md`。
 
 **Dependencies & Execution Order** 复用前序基础阶段，直接来源成品来自 008 T019、T020。T046 固定预期后办理 T047，最后验证 T048。
+
+## D065 · User Story 7 教程往返（P1）
+
+**Independent Test** 在固定库存图从预测走到提前返回，回到判断再换输入。按 SC-020 核往返、切图、中断和退出后的磁盘布局。
+
+- [x] T049 [US7] 在 `tests/fixtures/` 和 `tests/unit/` 固定无卡库存文案、目的步、共享开关及非法引用的预期（FR-021）。
+- [x] T050 [US7] 用 `src/core/loop-tutorial.ts` 实现 008 的整篇校验及入口推导，供设计脚本、存储与 `src/application/loop-reader.ts` 共用，以集成测试核同图读取及错误隔离（FR-021）。
+- [x] T051 [US7] 在 `src/web/DependencyCanvas.vue` 接入真实坐标、可取消镜头、安全讲解浮卡和双语导航，让普通布局写入持有原编辑快照（FR-021—022）。
+- [x] T052 [US7] 在 `tests/browser/` 以桌面 Edge 检查 SC-020 的往返、中断、卡包及延迟保存，固定可重开的库存试读入口。
+
+**Dependencies & Execution Order** 先定 T049 的输入预期，再由 T050 提供 T051 的步骤入口，最后串行验证 T052。

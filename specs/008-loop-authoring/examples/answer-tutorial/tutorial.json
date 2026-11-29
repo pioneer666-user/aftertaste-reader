@@ -1,0 +1,37 @@
+{
+  "format": "aftertaste-loop-tutorial/v1",
+  "title": "成绩记录里没有 debug，它去了哪里？",
+  "steps": [
+    {
+      "id": "inspect-answer",
+      "title": "拿一份原始答卷",
+      "focus": { "node": "receive" },
+      "text": "点节点侧钮，再拾起答卷。留意分数 95 两边的引号，还有跟答卷一起来的调试标记 `trace-7`。",
+      "trade": { "id": "issue" }
+    },
+    {
+      "id": "separate-fields",
+      "title": "一份答卷分成两份结果",
+      "focus": { "node": "normalize" },
+      "text": "把原始答卷拖到这里。确认前看看两张结果卡：哪张带走了变成数字的分数，哪张带走了调试标记？",
+      "highlight": [{ "from": "receive", "to": "normalize" }],
+      "trade": { "id": "split" }
+    },
+    {
+      "id": "check-score",
+      "title": "先跟成绩走：95 分能通过核验吗？",
+      "focus": { "node": "publish" },
+      "text": "及格线是 60 分。核验只需出示成绩记录，确认后你会拿到通过回执，成绩卡也还在手里。",
+      "highlight": [{ "from": "normalize", "to": "publish" }],
+      "trade": { "id": "verify", "mode": "compare" }
+    },
+    {
+      "id": "follow-debug",
+      "title": "再跟另一张卡走：调试标记进了审计数组",
+      "focus": { "node": "audit" },
+      "text": "绳上还有拆分时得到的「剔除字段」。把它交到这里，在确认窗里看看它的去向。成交后，成绩记录和核验回执都留在手里。",
+      "highlight": [{ "from": "normalize", "to": "audit" }],
+      "trade": { "id": "archive" }
+    }
+  ]
+}
