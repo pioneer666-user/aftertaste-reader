@@ -10,7 +10,7 @@ export const loopFormat = 'aftertaste-loop/v1';
 
 type LoopErrorCode = 'LOOP_INPUT_INVALID' | 'LOOP_INPUT_READ_FAILED' | 'LOOP_BLOCK_INVALID' | 'LOOP_LEGEND_INVALID' |
   'LOOP_EXISTS' | 'LOOP_INVALID' | 'LOOP_NOT_FOUND' | 'LOOP_PATH_UNSAFE' | 'LOOP_READ_FAILED' | 'LOOP_WRITE_FAILED' | 'LOOP_LIST_FAILED' |
-  'LOOP_CARDS_INPUT_INVALID' | 'LOOP_CARDS_INVALID';
+  'LOOP_CARDS_INPUT_INVALID' | 'LOOP_CARDS_INVALID' | 'LOOP_TUTORIAL_INVALID';
 
 export class LoopError extends Error {
   constructor(public readonly code: LoopErrorCode, message: string, public readonly nextStep: string,

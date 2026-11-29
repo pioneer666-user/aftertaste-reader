@@ -6,7 +6,7 @@
 
 ## Summary
 
-**教程格式设计候选。** 在已有闭环旁放可选教程。先对照 [JSON Schema](contracts/tutorial.schema.json) 验结构，再用同图节点、开关、可见关系及可选卡包逐步校验。设计验证脚本只读输入并输出每步入口，正式制作工具与页面接入留待体验确认。[协议](contracts/tutorial.md) · [验证入口](quickstart.md#tutorial-format-trial)
+**教程格式设计候选。** 在已有闭环旁放可选教程。先对照 [JSON Schema](contracts/tutorial.schema.json) 验结构，再用同图节点、开关、可见关系及可选卡包逐步校验。设计验证脚本只读输入并输出每步入口，D065 正式阅读入口支持无卡播放，制作工具与用卡播放另单接入。[协议](contracts/tutorial.md) · [验证入口](quickstart.md#tutorial-format-trial)
 
 创建与读取沿用两类图共用的选填字段校验。步骤边、逐步库用法与所选文件用法快照分别读写。
 

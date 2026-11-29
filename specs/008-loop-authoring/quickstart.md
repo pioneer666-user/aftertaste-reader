@@ -52,7 +52,7 @@ node tests/browser/loop-source-ranges.mjs
 
 ## 验证自己编的 tutorial.json
 
-在开发仓库根使用项目支持的 Node 版本和已有依赖，先确保 `npm run build` 已得到本版 `dist/core/`。用下面的只读设计工具看每一步推导出的状态。教程播放、作品写入和正式产品命令另行接入。
+在开发仓库根使用项目支持的 Node 版本和已有依赖，先确保 `npm run build` 已得到本版 `dist/core/`。用下面的只读设计工具看每一步推导出的状态。无卡播放见 [009 试读](../009-loop-reader/quickstart.md)，教程写入和用卡播放另行接入。
 
 ```text
 node scripts/check-tutorial-design.mjs

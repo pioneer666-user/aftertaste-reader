@@ -20,6 +20,7 @@ import LoopStepPreview from './LoopStepPreview.vue';
 import { useStepPreview } from './step-preview-state.js';
 import LoopAnnotation from './LoopAnnotation.vue';
 import LoopExamplePicker from './LoopExamplePicker.vue';
+import LoopTutorialCard from './LoopTutorialCard.vue';
 import LoopCards from './LoopCards.vue';
 import { cardSoundOn } from './loop-card-sounds.js';
 import LoopReading from './LoopReading.vue';
@@ -141,6 +142,8 @@ const savedGroupId = ref('');
 const savedGroupName = computed(() => layout.value?.groups.find(group => group.id === savedGroupId.value)?.name);
 let revision: string | null = null;
 let pending: LayoutWrite | undefined;
+// Only ordinary edits replace the snapshot that the save queue may publish.
+let saveDraft: CanvasLayout | undefined;
 let dragGroup: { group: CanvasGroup; origin: Point; layout: CanvasLayout } | undefined;
 
 const nodeId = (id: string) => isLegendKey(id) ? id : 'file:' + encodeURIComponent(id);
@@ -184,6 +187,21 @@ const routeIssue = computed(() => {
   return missing.length ? t('routeMissing') + ' · ' + missing.join(', ') : '';
 });
 const loop = computed(() => reading.value && 'result' in reading.value ? reading.value.result : undefined);
+const tutorial = computed(() => reading.value && 'tutorial' in reading.value ? reading.value.tutorial : undefined);
+const lesson = computed(() => tutorial.value?.status === 'ready' ? tutorial.value : undefined);
+const stepIndex = ref(-1);
+const tutorialStep = computed(() => lesson.value?.steps[stepIndex.value]);
+const tutorialFocus = computed(() => {
+  const focus = tutorialStep.value?.focus;
+  return focus ? ('node' in focus ? focus.node : legendKey(focus.legend)) : '';
+});
+const tutorialPreview = computed(() => loop.value?.loop.nodes.find(n => n.id === tutorialStep.value?.preview));
+const tutorialSource = computed(() => {
+  const step = tutorialStep.value;
+  const id = step?.preview ?? (step && 'node' in step.focus ? step.focus.node : undefined);
+  return loop.value?.loop.nodes.find(n => n.id === id && n.lines)?.id;
+});
+const tutorialHistory = computed(() => new Set(tutorialStep.value?.background.map(e => relationKey(e.from, e.to))));
 const exampleName = ref('');
 const cardsOpen = ref(false);
 const cardsBusy = ref(false);
@@ -191,6 +209,8 @@ const cardSources = computed(() => new Set(loop.value?.cards?.trades.filter(rule
 const cardTable = ref<InstanceType<typeof LoopCards>>();
 const example = computed(() => loop.value?.loop.examples?.find(item => item.name === exampleName.value));
 const highlight = computed(() => {
+  if (tutorialStep.value) return { nodes: new Set([tutorialFocus.value]),
+    edges: new Set(tutorialStep.value.highlight.map(e => relationKey(e.from, e.to))) };
   const steps = example.value?.steps ?? [];
   const nodes = loop.value ? steps : routeIssue.value ? [] : route.value?.paths;
   const edges = new Set<string>();
@@ -219,9 +239,11 @@ function selectCard(id: string, annotated: boolean) {
   selectDetail(id);
 }
 async function readAnnotation(id: string, source: boolean) {
+  const generation = navigationGeneration;
   selectDetail(id);
   panelOpen.value = true;
   await nextTick();
+  if (!props.active || generation !== navigationGeneration || selected.value !== id) return;
   readingPanel.value?.showAnnotation(source);
 }
 const stepNavigation = computed(() => {
@@ -305,7 +327,7 @@ function revealStep(id: string) {
 }
 const visibleKeys = computed(() => new Set([...nodes.value.map(node => node.key), ...visibleLegends.value.map(legend => legendKey(legend.id))]));
 const { owner: previewStep, leaving: previewLeaving, ...preview } = useStepPreview(
-  () => !!loopRoute && props.active && idle.value && !cardsBusy.value && !props.toolsCovered && !groupEditor.value && !loading.value && !box.value,
+  () => !!loopRoute && !tutorialStep.value && props.active && idle.value && !cardsBusy.value && !props.toolsCovered && !groupEditor.value && !loading.value && !box.value,
   id => !!id && visibleKeys.value.has(id),
 );
 const placedStep = ref('');
@@ -381,7 +403,7 @@ const replaceDraft = computed(() => saveProblem.value?.code === 'LAYOUT_CONFLICT
 const refreshDraft = computed(() => dirty.value && (readProblem.value || ['LAYOUT_GRAPH_CHANGED', 'LAYOUT_GRAPH_UNCONFIRMED', 'GRAPH_NOT_FOUND',
   'GRAPH_INVALID', 'GRAPH_READ_FAILED', 'GRAPH_PATH_UNSAFE', 'LOOP_NOT_FOUND', 'LOOP_INVALID', 'LOOP_READ_FAILED',
   'LOOP_PATH_UNSAFE'].includes(saveProblem.value?.code ?? '')));
-const problems = computed(() => [readProblem.value, reading.value?.layoutProblem, reading.value && 'cardsProblem' in reading.value ? reading.value.cardsProblem : undefined, saveProblem.value]
+const problems = computed(() => [readProblem.value, reading.value?.layoutProblem, reading.value && 'tutorialProblem' in reading.value ? reading.value.tutorialProblem : undefined, reading.value && 'cardsProblem' in reading.value ? reading.value.cardsProblem : undefined, saveProblem.value]
   .filter((problem): problem is ReaderProblem => !!problem));
 const statusKey = computed(() => {
   if (saveProblem.value) return 'canvasSaveFailed';
@@ -427,7 +449,8 @@ function capturePosition(): CanvasPosition {
 }
 
 async function restorePosition(position: CanvasPosition, isCurrent = () => true): Promise<boolean> {
-  const current = () => props.active && isCurrent();
+  const generation = navigationGeneration;
+  const current = () => generation === navigationGeneration && props.active && isCurrent();
   const before = reading.value;
   const beforeRevision = revision;
   const beforeLayout = layout.value;
@@ -539,17 +562,18 @@ function renderEdges() {
     const library = libraryName !== undefined;
     const id = edgeId(from, to);
     const onRoute = highlight.value.edges.has(relationKey(from, to));
-    const direct = !selectedEdgeId.value && (from === selected.value || to === selected.value);
-    const accent = relation.color === 'red' ? 'var(--danger)' : relation.color === 'green' ? 'var(--success)'
+    const historical = tutorialHistory.value.has(relationKey(from, to));
+    const direct = !tutorialStep.value && !selectedEdgeId.value && (from === selected.value || to === selected.value);
+    const accent = tutorialStep.value && onRoute ? 'var(--route-ink)' : historical ? 'color-mix(in srgb, var(--route-ink) 52%, var(--edge))' : relation.color === 'red' ? 'var(--danger)' : relation.color === 'green' ? 'var(--success)'
       : onRoute ? 'var(--route-ink)' : library ? 'var(--library-direct)' : 'var(--direct-edge)';
-    const ink = relation.color === 'red' || relation.color === 'green' || direct || onRoute ||
+    const ink = historical || relation.color === 'red' || relation.color === 'green' || direct || onRoute ||
       id === selectedEdgeId.value || id === focusedEdgeId.value ? accent
       : library ? 'var(--library-edge)' : 'var(--edge)';
     return {
       id, source: nodeId(from), target: nodeId(to), sourceHandle: 'out',
       targetHandle: from === to ? 'self' : 'in', type: 'dependency', focusable: true, domAttributes: { tabindex: -1 },
       data: { fromKey: from, toKey: to, from: libraryName ?? titles.get(from) ?? from, to: titles.get(to) ?? to,
-        reason: relation.reason, label: relation.label, accent, direct, onRoute },
+        reason: relation.reason, label: relation.label, accent, direct, onRoute, historical },
       class: [library && 'library-use-edge', direct && 'direct-relation'].filter(Boolean).join(' '),
       style: { stroke: ink, strokeWidth: direct ? 2.8 : 1.9 },
       markerEnd: { type: MarkerType.ArrowClosed, markerUnits: 'userSpaceOnUse', width: 30, height: 30, color: ink },
@@ -596,7 +620,8 @@ async function load(mode: 'normal' | 'refresh' | 'discard' = 'normal') {
     closeTools(true);
     clearSelection();
   }
-  const carry = dirty.value && mode === 'refresh' ? layout.value : undefined;
+  endTutorial();
+  const carry = dirty.value && mode === 'refresh' ? saveDraft : undefined;
   const beforeRevision = revision;
   loading.value = true;
   try {
@@ -630,6 +655,7 @@ async function load(mode: 'normal' | 'refresh' | 'discard' = 'normal') {
     revision = next.revision;
     pending = undefined;
     dirty.value = !next.layoutProblem && (!!carry || next.reconciled);
+    saveDraft = dirty.value ? layout.value : undefined;
     saveProblem.value = undefined;
     if (!ids.includes(selected.value)) {
       selected.value = '';
@@ -640,6 +666,68 @@ async function load(mode: 'normal' | 'refresh' | 'discard' = 'normal') {
   } catch (error) { readProblem.value = failed(error); }
   finally { loading.value = false; }
   if (dirty.value) void save();
+}
+
+const anchor = computed(() => mapNodes.value.find(n => n.id === nodeId(tutorialFocus.value)));
+let navigationGeneration = 0, cameraFrame = 0, moveGeneration = 0, dragDuringTutorial = false;
+function cancelCamera() {
+  cancelAnimationFrame(cameraFrame);
+  cameraFrame = 0;
+}
+function frameStep(sameFocus: boolean) {
+  const node = anchor.value;
+  if (!node) return;
+  const width = annotationPaneWidth.value, height = paneSize.value.height;
+  const from = { ...viewport.value };
+  const zoom = Math.min(1.2, Math.max(0.82, from.zoom));
+  const x = node.x + (node.width || nodeSize.width) / 2;
+  const y = node.y + (node.height || nodeSize.height) / 2;
+  const currentX = x * from.zoom + from.x, currentY = y * from.zoom + from.y;
+  if (sameFocus && zoom === from.zoom && currentX > 165 && currentX < width - 165 &&
+      currentY > 190 && currentY < height - 100) return;
+  const adjacent = tutorialStep.value?.highlight.flatMap(e => [e.from, e.to])
+    .map(id => layout.value?.positions[id]).filter((p): p is Point => !!p) ?? [];
+  // Keep a nearby highlighted branch in view without zooming out to a distant endpoint.
+  const offset = adjacent.reduce((sum, p) => sum + Math.max(-width / 5, Math.min(width / 5, (p.x - node.x) * zoom)), 0);
+  const to = { x: width / 2 - x * zoom - offset / (1 + adjacent.length), y: height * 0.56 - y * zoom, zoom };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { void setViewport(to); return; }
+  const start = performance.now();
+  function tick(now: number) {
+    const progress = Math.min(1, (now - start) / 300), t = 1 - (1 - progress) ** 3;
+    void setViewport({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, zoom: from.zoom + (zoom - from.zoom) * t });
+    cameraFrame = progress < 1 ? requestAnimationFrame(tick) : 0;
+  }
+  cameraFrame = requestAnimationFrame(tick);
+}
+function goToStep(index: number) {
+  const step = lesson.value?.steps[index];
+  if (!props.active || !layout.value || !step || !ready.value || loading.value) return;
+  const previousFocus = tutorialFocus.value;
+  cancelCamera();
+  navigationGeneration++;
+  emit('readingChoice');
+  if (stepIndex.value < 0) panelOpen.value = false;
+  stepIndex.value = index;
+  exampleName.value = '';
+  disclosure.value = undefined;
+  pulse.value = new Set();
+  clearSelection();
+  selectedEdgeId.value = '';
+  layout.value = { ...layout.value, expanded: step.open_switches.map(legendKey) };
+  if (selected.value && !visibleKeys.value.has(selected.value)) {
+    selected.value = '';
+    panelOpen.value = false;
+  }
+  render();
+  cameraFrame = requestAnimationFrame(() => frameStep(previousFocus === tutorialFocus.value));
+}
+function endTutorial() {
+  if (stepIndex.value < 0) return;
+  cancelCamera();
+  navigationGeneration++;
+  if (layout.value) layout.value = { ...layout.value, viewport: { ...viewport.value } };
+  stepIndex.value = -1;
+  renderEdges();
 }
 
 async function init() {
@@ -653,9 +741,9 @@ async function save() {
   saving.value = true;
   saveProblem.value = undefined;
   try {
-    while (dirty.value && layout.value && reading.value) {
+    while (dirty.value && saveDraft && reading.value) {
       const attempt = pending ??= {
-        graphVersion: reading.value.graphVersion, expectedRevision: revision, revision: crypto.randomUUID(), layout: layout.value,
+        graphVersion: reading.value.graphVersion, expectedRevision: revision, revision: crypto.randomUUID(), layout: saveDraft,
       };
       try {
         const result: { revision: string } = await request(writeRoute, {
@@ -670,12 +758,12 @@ async function save() {
           }
         }
         pending = undefined;
-        dirty.value = layout.value !== attempt.layout;
+        dirty.value = saveDraft !== attempt.layout;
       } catch (error) {
         const problem = failed(error);
         if (problem.code === 'LAYOUT_INVALID') {
           pending = undefined;
-          if (layout.value !== attempt.layout) continue;
+          if (saveDraft !== attempt.layout) continue;
         }
         saveProblem.value = problem;
         break;
@@ -684,9 +772,11 @@ async function save() {
   } finally { saving.value = false; }
 }
 
-function changed(next: CanvasLayout) {
+function changed(next: CanvasLayout, temporary = !!tutorialStep.value) {
   savedGroupId.value = '';
   layout.value = next;
+  if (temporary) return;
+  saveDraft = next;
   dirty.value = true;
   if (saveProblem.value?.code === 'LAYOUT_INVALID') saveProblem.value = undefined;
   if (!saveProblem.value) void save();
@@ -910,6 +1000,7 @@ function selectionKeys(event: KeyboardEvent) {
 
 watch(() => props.active, active => {
   if (active) return;
+  endTutorial();
   rearrangeDialog.value?.close();
   interruptDrag();
   ctrlHeld.value = false;
@@ -953,6 +1044,7 @@ function releaseControl() { ctrlHeld.value = false; interruptDrag(); }
 
 function mapNavigate(next: ViewportTransform, commit: boolean) {
   if (!editable.value) return;
+  cancelCamera();
   void setViewport(next);
   if (commit) storeViewport(next);
 }
@@ -977,6 +1069,7 @@ watchPostEffect(onCleanup => {
 
 function startDrag({ node }: NodeDragEvent) {
   if (!editable.value || !layout.value) return;
+  dragDuringTutorial = !!tutorialStep.value;
   dragging.value = true;
   const group = layout.value.groups.find(item => groupNodeId(item.id) === node.id);
   if (group) dragGroup = { group, origin: { ...node.position }, layout: layout.value };
@@ -1014,25 +1107,26 @@ function endDrag(event: NodeDragEvent) {
   guides.value = [];
   dragGroup = undefined;
   dragging.value = false;
-  changed({ ...layout.value, positions });
+  changed({ ...layout.value, positions }, dragDuringTutorial || !!tutorialStep.value);
   render();
 }
 
-function storeViewport(next: ViewportTransform) {
+function storeViewport(next: ViewportTransform, temporary = !!tutorialStep.value) {
   if (!editable.value || !layout.value) return;
   const current = layout.value.viewport;
   if (current.x !== next.x || current.y !== next.y || current.zoom !== next.zoom) {
-    changed({ ...layout.value, viewport: { ...next } });
+    changed({ ...layout.value, viewport: { ...next } }, temporary);
   }
 }
 
 function moved({ flowTransform }: { flowTransform: ViewportTransform }) {
   moving.value = false;
-  storeViewport(flowTransform);
+  if (moveGeneration === navigationGeneration) storeViewport(flowTransform);
 }
 
 async function zoom(factor: number) {
   if (!editable.value || !idle.value) return;
+  cancelCamera();
   const desired = { ...viewport.value, zoom: Math.min(maxZoom, Math.max(minZoom, viewport.value.zoom * factor)) };
   storeViewport(desired);
   await setViewport(desired);
@@ -1061,6 +1155,8 @@ onMounted(() => {
   initialLoad = load();
 });
 onUnmounted(() => {
+  navigationGeneration++;
+  cancelCamera();
   clearTimeout(pulseTimer);
   window.removeEventListener('keydown', trackControl);
   window.removeEventListener('keyup', trackControl, true);
@@ -1084,7 +1180,7 @@ onUnmounted(() => {
       </p>
       <section v-for="problem in problems" :key="problem.code" class="canvas-problem" role="alert">
         <p>{{ problemText(language, problem).message }} {{ problemText(language, problem).nextStep }}</p>
-        <code>{{ problem.code }} {{ problem.context.path ?? problem.context.loopPath }} {{ problem.context.field }} {{ problem.context.diagnostic }} {{ problem.context.reason }}</code>
+        <code>{{ problem.code }} {{ problem.context.path ?? problem.context.loopPath }} {{ problem.context.field }} {{ problem.context.stepId }} {{ problem.context.diagnostic }} {{ problem.context.reason }}</code>
       </section>
       <div v-if="dirty && (saveProblem || readProblem)" class="canvas-actions canvas-recovery">
         <button v-if="refreshDraft && !replaceDraft" type="button" :disabled="loading || saving || !idle" @click="load('refresh')">{{ t('canvasRefreshDraft') }}</button>
@@ -1117,7 +1213,7 @@ onUnmounted(() => {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6m3 0h2v2m0 3v6m0 3v2h-2m-3 0H9m-3 0H4v-2m0-3V9m0-3V4h2m2 5h5v5H8zM13 11h3v5h-5v-2" /></svg>
           <span class="canvas-tool-label" aria-hidden="true" @click.stop.prevent>{{ t('canvasEditGroup') }}</span>
         </button>
-        <LoopExamplePicker v-if="loop?.loop.examples?.length" :id="flowId + '-examples'" v-model="exampleName"
+        <LoopExamplePicker v-if="loop?.loop.examples?.length && !tutorialStep" :id="flowId + '-examples'" v-model="exampleName"
           :examples="loop.loop.examples" :language="language" :active="active && !toolsCovered" />
         <button v-if="loop?.cards" type="button" class="cards-toggle" :aria-pressed="cardsOpen" :aria-label="t('loopCards')" @click="cardsOpen = !cardsOpen">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 4-1m-3 4 2 10 9-2"/><rect x="9" y="4" width="11" height="13" rx="2"/><path d="M12 8h5m-5 3h3"/></svg>
@@ -1148,7 +1244,7 @@ onUnmounted(() => {
         :data-tool="effectiveTool" tabindex="0" @keydown="selectionKeys"
         @pointerover="pointAtCard($event); loopId && preview.point($event)" @pointerout="loopId && preview.point($event)" @pointerleave="hoverNode = ''"
         @focusin="focusCard($event); loopId && preview.focus($event)" @focusout="focusNode = ''; loopId && preview.blur($event)"
-        @pointerdown.capture="beginPointer" @pointermove="moveSelection" @pointerup="finishSelection"
+        @wheel.capture="cancelCamera" @pointerdown.capture="cancelCamera(); beginPointer($event)" @pointermove="moveSelection" @pointerup="finishSelection"
         @pointercancel="cancelPointer($event); interruptDrag()" @lostpointercapture="cancelPointer">
         <section v-if="routeChoice" class="route-actions" :inert="toolsCovered" :aria-label="t('loopCatalog')">
           <strong>{{ route?.title ?? routeChoice.title }}</strong>
@@ -1160,8 +1256,18 @@ onUnmounted(() => {
         <div v-else :class="{ 'loop-canvas-heading': loop }">
           <button v-if="loop" type="button" class="loop-overview-link" :title="loop.loop.title" :inert="toolsCovered"
             :aria-label="t('loopOpenOverview') + ' · ' + loop.loop.title" @click="panelOpen = true; clearDetail()">{{ loop.loop.title }}</button>
+          <nav v-if="tutorial" class="tutorial-controls" :inert="toolsCovered" :aria-label="tutorial.title">
+            <template v-if="lesson && tutorialStep">
+              <span aria-live="polite">{{ stepIndex + 1 }} / {{ lesson.steps.length }}</span>
+              <button type="button" :disabled="!stepIndex" @click="goToStep(stepIndex - 1)">{{ t('tutorialBack') }}</button>
+              <button type="button" class="tutorial-primary" @click="stepIndex + 1 < lesson.steps.length ? goToStep(stepIndex + 1) : endTutorial()">{{ t(stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : 'tutorialDone') }}</button>
+              <button type="button" @click="endTutorial">{{ t('tutorialExit') }}</button>
+            </template>
+            <button v-else-if="lesson" type="button" class="tutorial-primary" :disabled="!editable || loading" :title="lesson.title" @click="goToStep(0)">{{ t('tutorialStart') }}</button>
+            <span v-else>{{ t('tutorialCards') }}</span>
+          </nav>
           <span v-if="example" class="example-caption" :title="example.name">{{ example.name }}</span>
-          <p v-else-if="!loop?.loop.examples?.length" class="canvas-node-hint">{{ t('canvasNodeHint') }}</p>
+          <p v-else-if="!tutorial && !loop?.loop.examples?.length" class="canvas-node-hint">{{ t('canvasNodeHint') }}</p>
         </div>
         <div v-if="boxAnchor" ref="selectionPanel" class="selection-float canvas-group-float">
           <button v-if="!naming" type="button" class="selection-float-action" aria-keyshortcuts="Control+G"
@@ -1190,7 +1296,7 @@ onUnmounted(() => {
           :disable-keyboard-a11y="true" :pan-on-drag="editable" :zoom-on-scroll="editable && !box" :zoom-on-pinch="editable && !box"
           :zoom-on-double-click="false" :prevent-scrolling="editable"
           @init="init" @node-drag-start="startDrag" @node-drag="previewDrag" @node-drag-stop="endDrag"
-          @move-start="moving = !paneDragging" @move-end="moved" @pane-click="selectedEdge ? closeEdge() : clearDetail()">
+          @move-start="moveGeneration = navigationGeneration; moving = !paneDragging; cancelCamera()" @move-end="moved" @pane-click="selectedEdge ? closeEdge() : clearDetail()">
           <template #node-canvasFile="{ data }">
             <Handle id="in" type="target" :position="Position.Left" />
             <Handle id="self" class="self-handle" type="target" :position="Position.Top" />
@@ -1258,10 +1364,13 @@ onUnmounted(() => {
             </svg>
           </template>
           <template #edge-dependency="edge"><DependencyEdge v-bind="edge" :line="routes.get(edge.id)"
-            :class="{ 'switch-pulse': pulse.has(edge.id) }" :aria-description="edge.data.onRoute ? t('exampleMember') : undefined" :data-route-edge="edge.data.onRoute || undefined"
+            :class="{ 'switch-pulse': pulse.has(edge.id) }" :aria-description="edge.data.onRoute ? t('exampleMember') : undefined" :data-route-edge="edge.data.onRoute || undefined" :data-tutorial-history="edge.data.historical || undefined"
             :lit="litNode === edge.source || litNode === edge.target" :active="selectedEdgeId === edge.id"
             @keydown.esc.stop="selectedEdge && closeEdge()" @keyboard-focus="focusedEdgeId = $event ? edge.id : ''" @inspect="selectEdge(edge.id)" /></template>
         </VueFlow>
+        <LoopTutorialCard v-if="tutorialStep && anchor && !toolsCovered" :key="tutorialStep.id" :step="tutorialStep" :anchor="anchor"
+          :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height" :language="language"
+          :preview="tutorialPreview" :source-id="tutorialSource" @source="readAnnotation($event, true)" />
         <SwitchDirections v-if="switches.length" v-show="active" :source="disclosure?.id"
           :targets="disclosedPoints" :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height"
           :language="language" @navigate="mapNavigate($event, true)"

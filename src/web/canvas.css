@@ -748,3 +748,17 @@
   }
   @keyframes preview-trace { from { stroke-dashoffset: 10; } to { stroke-dashoffset: -100; opacity: 0; } }
 }
+
+.tutorial-controls {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; pointer-events: auto; margin-left: auto;
+  padding: 3px; color: var(--text); background: var(--paper); font-size: 13px;
+  --corner-size: var(--corner-control); border-radius: calc(var(--corner-size) * var(--corner-radius-scale)); corner-shape: squircle;
+}
+.tutorial-controls button { min-height: 32px; padding-inline: 10px; white-space: nowrap; }
+.tutorial-controls span { padding-inline: 6px; font-variant-numeric: tabular-nums; }
+.tutorial-controls .tutorial-primary { color: var(--on-action); background: var(--action); border-color: var(--action); }
+.loop-canvas-heading:has(.tutorial-controls) { justify-content: flex-start; }
+.loop-canvas-heading:has(.tutorial-controls) .loop-overview-link { flex-shrink: 1; min-width: 0; }
+@media (max-width: 760px) { .loop-canvas-heading:has(.tutorial-controls) { flex-wrap: wrap; } }
+
+.canvas-workspace:has(.tutorial-controls) .cards-rope { top: 46px; }

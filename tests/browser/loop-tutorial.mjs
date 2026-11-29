@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { createTutorialProject, sample, stockTutorial } from '../fixtures/loop-tutorial.mjs';
+import { loopId, readerTarget } from '../fixtures/loop-source-ranges.mjs';
+import { fetchReaderRoute, openReader, startTestReader } from '../fixtures/reader-session.mjs';
+import { chooseLoop } from './loop-controls.mjs';
+
+const files = await createTutorialProject('edge');
+const reader = await startTestReader(files.project, 0);
+let browser, release;
+const requests = [], errors = [], checks = [];
+try {
+  browser = await chromium.launch({ channel: 'msedge' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(7000);
+  page.on('pageerror', error => errors.push(error.message));
+  const graph = page.locator('#loop-canvas-' + loopId + '-reading');
+  const button = name => graph.getByRole('button', { name, exact: true });
+  const view = () => graph.locator('.vue-flow__transformationpane').evaluate(el => el.style.transform);
+  const snap = () => graph.evaluate(el => ({
+    step: el.querySelector('.tutorial-card')?.innerText,
+    count: el.querySelector('.tutorial-controls span')?.textContent,
+    branches: [...el.querySelectorAll('[data-legend]')].map(n => n.getAttribute('aria-expanded')),
+    edges: [...el.querySelectorAll('[data-route-edge]')].map(n => n.getAttribute('data-edge')),
+    history: [...el.querySelectorAll('[data-tutorial-history]')].map(n => n.getAttribute('data-edge')),
+    nodes: [...el.querySelectorAll('[data-step]')].map(n => n.dataset.step),
+  }));
+  const settle = () => page.waitForTimeout(390);
+  const disk = () => readFile(files.layout, 'utf8');
+  const saved = () => graph.locator('[data-testid="layout-status"][data-state="canvasSaved"]').waitFor({ state: 'attached' });
+  const next = () => button('下一步').click();
+  const back = () => button('上一步').click();
+  const start = () => button('开始教程').click();
+  const exit = () => button('退出教程').click();
+  const zoom = () => button('放大画布').click();
+  let delay = '', held;
+  await page.route('**/api/loops/*/layout', async route => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    const mode = delay;
+    delay = '';
+    if (!mode) { await route.continue(); return; }
+    const response = mode === 'success' ? await fetchReaderRoute(route) : undefined;
+    const wait = new Promise(resolve => { release = resolve; });
+    held();
+    await wait;
+    if (response) await route.fulfill({ response });
+    else await route.fulfill({ status: 503, json: { ok: false, error: { code: 'LAYOUT_WRITE_FAILED', context: {} } } });
+  });
+  await openReader(page, reader.url + readerTarget);
+  await button('开始教程').waitFor();
+  await zoom();
+  await saved();
+  const baseline = await disk();
+  assert.equal(requests.length, 1);
+  await graph.locator('.example-trigger').click();
+  await graph.locator('.example-choice').first().click();
+  assert.equal(await graph.locator('[data-step="reject"]').count(), 1);
+  await graph.locator('.cards-toggle').click();
+  await start();
+  await next();
+  await settle();
+  const prediction = await snap(), predictionViewport = await view();
+  assert.equal(prediction.count.trim(), '2 / 6');
+  assert.ok(!prediction.nodes.includes('reject') && !prediction.nodes.includes('reserve'));
+  await next();
+  await settle();
+  assert.equal(await view(), predictionViewport);
+  await next();
+  await graph.locator('[data-tutorial-step="reject"] details[open]').waitFor();
+  assert.equal(await graph.locator('[data-route-edge]').count(), 1);
+  await graph.locator('.tutorial-card').getByRole('button', { name: '对照源码' }).click();
+  const source = page.locator('#loop-source-' + loopId + ':visible');
+  assert.match(await source.innerText(), new RegExp(files.commit));
+  await page.keyboard.press('Escape');
+  // Trade by hand during a card-free lesson. Navigating must preserve the actual result.
+  await settle();
+  const token = await graph.locator('[data-token="request-three"]').boundingBox();
+  const target = await graph.locator('[data-step="reject"]').boundingBox();
+  await page.mouse.move(token.x + token.width / 2, token.y + token.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await graph.locator('.trade-arrow').click();
+  await graph.locator('[data-token="rejected-receipt"]').waitFor();
+  await next();
+  await graph.locator('[data-tutorial-step="compare"]').waitFor();
+  await next();
+  await settle();
+  assert.equal(await graph.locator('.tutorial-card summary').innerText(), '库存规则核对请求数量');
+  assert.equal(await graph.locator('[data-route-edge]').count(), 2);
+  assert.equal(await graph.locator('[data-tutorial-history]').count(), 1);
+  await page.screenshot({ path: path.join(files.run, 'compare.png') });
+  for (let i = 0; i < 4; i++) await back();
+  await settle();
+  assert.deepEqual(await snap(), prediction);
+  await exit();
+  await settle();
+  assert.equal(await graph.locator('[data-step="reject"]').count(), 0);
+  assert.equal(await graph.locator('.cards-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(await graph.locator('[data-token="rejected-receipt"]').count(), 1);
+  assert.equal(await graph.locator('[data-token="request-three"]').count(), 0);
+  assert.equal(requests.length, 1);
+  assert.equal(await disk(), baseline);
+  checks.push('同焦点、图例、跨节点预览、具名示例、固定源码及往返零写入');
+
+  for (const mode of ['success', 'failure']) {
+    const before = requests.length, oldDisk = await disk();
+    const intercepted = new Promise(resolve => { held = resolve; });
+    delay = mode;
+    await zoom();
+    await intercepted;
+    const original = requests.at(-1);
+    await start();
+    for (let i = 0; i < 3; i++) await next();
+    await settle();
+    const node = graph.locator('[data-step="reject"]');
+    const point = await node.boundingBox();
+    await page.mouse.move(point.x + 30, point.y + 25);
+    await page.mouse.down();
+    await page.mouse.move(point.x + 91, point.y + 49, { steps: 6 });
+    await page.mouse.up();
+    await exit();
+    const scene = await view();
+    release();
+    if (mode === 'success') await saved();
+    else {
+      await button('重试保存').waitFor();
+      assert.equal(await disk(), oldDisk);
+      assert.equal(requests.length, before + 1);
+      await button('重试保存').click();
+      await saved();
+      assert.deepEqual(requests.at(-1), original);
+    }
+    await settle();
+    assert.equal(await view(), scene);
+    const late = JSON.parse(await disk());
+    assert.equal(late.revision, original.revision);
+    assert.deepEqual(late.layout.viewport, original.layout.viewport);
+    assert.equal(requests.length, before + (mode === 'success' ? 1 : 2));
+    await button('缩小画布').click();
+    await saved();
+    const after = requests.at(-1), state = JSON.parse(await disk());
+    assert.equal(requests.length, before + (mode === 'success' ? 2 : 3));
+    assert.equal(after.expectedRevision, original.revision);
+    assert.equal(after.revision, state.revision);
+    assert.deepEqual(after.layout.expanded, ['legend:show-reject']);
+    assert.notDeepEqual(Object.fromEntries(after.layout.positions).reject, Object.fromEntries(original.layout.positions).reject);
+    assert.deepEqual(Object.keys(after.layout).sort(), ['expanded','groups','positions','viewport']);
+    assert.deepEqual(state.layout.viewport, after.layout.viewport);
+    await page.reload();
+    await button('开始教程').waitFor();
+    assert.equal(await graph.locator('[data-legend="show-reject"]').getAttribute('aria-expanded'), 'true');
+    checks.push('迟到保存 ' + mode + '、原请求体、拖后首存及重开');
+  }
+  const checkpoint = requests.length;
+  await start();
+  await next();
+  await back();
+  await next();
+  const beforeWheel = await view();
+  await page.mouse.move(410, 400);
+  await page.mouse.wheel(0, -180);
+  await page.waitForTimeout(70);
+  const wheelView = await view();
+  await settle();
+  assert.equal(await view(), wheelView);
+  assert.notEqual(wheelView, beforeWheel);
+  await page.mouse.move(340, 360);
+  await page.mouse.down();
+  await page.mouse.move(410, 400, { steps: 4 });
+  await page.mouse.up();
+  const panned = await view();
+  assert.notEqual(panned, wheelView);
+  await settle();
+  assert.equal(await view(), panned);
+  await next();
+  await next();
+  await exit();
+  const stopped = await view();
+  await settle();
+  assert.equal(await view(), stopped);
+  await start();
+  await next();
+  await chooseLoop(page, 'free-stock');
+  await page.locator('#loop-canvas-free-stock-reading [data-step="start"]').waitFor();
+  await chooseLoop(page, loopId);
+  await button('开始教程').waitFor();
+  assert.equal(await graph.locator('.tutorial-card').count(), 0);
+  await start();
+  for (let i = 0; i < 5; i++) await next();
+  await button('完成').click();
+  assert.equal(await graph.locator('[data-legend="show-reserve"]').getAttribute('aria-expanded'), 'true');
+  assert.equal(requests.length, checkpoint);
+  checks.push('滚轮中断、快速折返与退出、换图、重开及末步完成');
+
+  await writeFile(files.tutorial, JSON.stringify(await sample('tutorial.json')));
+  await page.reload();
+  await graph.getByText('此教程需要卡片播放，当前可自由读图和交易。').waitFor();
+  assert.equal(await button('开始教程').count(), 0);
+  await writeFile(files.tutorial, '{');
+  await button('刷新图和布局').click();
+  await graph.locator('[role="alert"]').filter({ hasText: 'tutorial.json' }).waitFor();
+  await writeFile(files.tutorial, JSON.stringify({ ...stockTutorial, steps: [stockTutorial.steps[0]] }));
+  await button('刷新图和布局').click();
+  await start();
+  assert.equal(await button('上一步').isDisabled(), true);
+  await button('完成').click();
+  assert.equal(requests.length, checkpoint);
+  checks.push('用卡稿整篇提示、坏 JSON 修正重读、单步边界');
+  const isolated = await disk();
+  await chooseLoop(page, 'free-stock');
+  const ordinary = page.locator('#loop-canvas-free-stock-reading');
+  await ordinary.getByRole('button', { name: '放大画布' }).click();
+  await ordinary.locator('[data-state="canvasSaved"]').waitFor({ state: 'attached' });
+  const freeFile = path.join(files.directory, '../free-stock/layout.json');
+  const free = JSON.parse(await readFile(freeFile, 'utf8'));
+  assert.equal(free.graph, 'loop:free-stock');
+  const data = path.join(files.project, 'docs/aftertaste');
+  await writeFile(path.join(data, 'dependency-graph.json'), JSON.stringify({
+    format: 'aftertaste-dependency-graph/v1', source_commit: files.commit,
+    nodes: ['stock.mjs','checkout.mjs'].map(path => ({ path, analysis: 'reviewed' })),
+    edges: [{ dependency: 'stock.mjs', dependent: 'checkout.mjs', reason: '下单调用库存判断' }],
+  }));
+  await page.getByRole('button', { name: '文件依赖图', exact: true }).click();
+  const dependency = page.locator('#canvas-reading');
+  await dependency.getByRole('button', { name: '放大画布' }).click();
+  await dependency.locator('[data-state="canvasSaved"]').waitFor({ state: 'attached' });
+  const depLayout = JSON.parse(await readFile(path.join(data, 'dependency-layout.json'), 'utf8'));
+  assert.equal(depLayout.graph, 'dependency');
+  assert.equal(await disk(), isolated);
+  assert.equal(JSON.parse(await readFile(freeFile, 'utf8')).revision, free.revision);
+  checks.push('普通闭环和文件依赖图的普通编辑分别保存，教程所在图的磁盘字节一致');
+  assert.deepEqual(errors, []);
+  await writeFile(path.join(files.run, 'result.json'), JSON.stringify({ browser: browser.version(), checks, requests, errors }, null, 2));
+  console.log(files.run, checks);
+} finally {
+  release?.();
+  await browser?.close();
+  await reader.server.close();
+}
