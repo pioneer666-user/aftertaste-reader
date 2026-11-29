@@ -1,6 +1,6 @@
 # 项目待办
 
-本页只列还值得处理的事。闭环讲解深度（B011）是 alpha.3 的核心。教程（B012）后续打磨手感和动效。[D065 回执](../work/2026/11/D065-loop-tutorial-player/handoff.md) · [D066 回执](../work/2026/11/D066-loop-tutorial-trades/handoff.md)
+本页只列还值得处理的事。闭环讲解深度（B011）是 alpha.3 的核心。教程（B012）先打磨库存分支揭晓与答卷交易的阅读节奏。[D067 动效任务](../work/2026/11/D067-loop-tutorial-motion/task.md) · [D065 回执](../work/2026/11/D065-loop-tutorial-player/handoff.md) · [D066 回执](../work/2026/11/D066-loop-tutorial-trades/handoff.md)
 
 ## 下一阶段想试的讲解
 
