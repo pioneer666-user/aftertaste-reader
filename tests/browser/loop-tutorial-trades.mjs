@@ -178,9 +178,11 @@ try {
 
   await writeFile(path.join(practice, 'tutorial.json'), JSON.stringify({ ...sample, steps: [sample.steps[0]] }));
   await page.reload();
+  await chooseLoop(page, 'practice');
   for (const fast of [false, true]) {
     const prior = await sounds();
-    await start(); await deal(); await token('raw').click();
+    await start(); await nav.getByText('1 / 1', { exact: true }).waitFor();
+    await deal(); await token('raw').click();
     await drag('raw','receive'); await confirm(); await hand('guide');
     assert.deepEqual(await graph.locator('.ground').evaluateAll(els => els.map(el => el.dataset.token)), ['receipt']);
     await next.click();
