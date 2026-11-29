@@ -7,8 +7,8 @@ const example = new URL('../../specs/008-loop-authoring/examples/stock-tutorial/
 export const sample = async name => JSON.parse(await readFile(new URL(name, example), 'utf8'));
 export const stockTutorial = JSON.parse(await readFile(new URL('./stock-tutorial.json', import.meta.url), 'utf8'));
 
-export async function createTutorialProject(prefix) {
-  const root = path.join(repository, '.local/D065');
+export async function createTutorialProject(prefix, withTrades = false) {
+  const root = path.join(repository, withTrades ? '.local/D066' : '.local/D065');
   await mkdir(root, { recursive: true });
   const run = await mkdtemp(path.join(root, prefix + '-'));
   const project = path.join(run, 'project');
@@ -21,7 +21,7 @@ export async function createTutorialProject(prefix) {
   const directory = path.join(project, 'docs/aftertaste/loops', loopId);
   const tutorial = path.join(directory, 'current/tutorial.json');
   const deck = path.join(directory, 'current/cards.json');
-  await writeFile(tutorial, JSON.stringify(stockTutorial));
+  await writeFile(tutorial, JSON.stringify(withTrades ? await sample('tutorial.json') : stockTutorial));
   await writeFile(deck, JSON.stringify(await sample('cards.json')));
   await advanceSource(source);
   return { run, project, directory, tutorial, deck, layout: path.join(directory, 'layout.json'), commit: source.commit };

@@ -235,8 +235,9 @@ try {
 
   await writeFile(files.tutorial, JSON.stringify(await sample('tutorial.json')));
   await page.reload();
-  await graph.getByText('此教程需要卡片播放，当前可自由读图和交易。').waitFor();
-  assert.equal(await button('开始教程').count(), 0);
+  await start();
+  await graph.locator('[data-token="request-three"]').waitFor();
+  await button('退出教程').click();
   await writeFile(files.tutorial, '{');
   await button('刷新图和布局').click();
   await graph.locator('[role="alert"]').filter({ hasText: 'tutorial.json' }).waitFor();
@@ -246,7 +247,7 @@ try {
   assert.equal(await button('上一步').isDisabled(), true);
   await button('完成').click();
   assert.equal(requests.length, checkpoint);
-  checks.push('用卡稿整篇提示、坏 JSON 修正重读、单步边界');
+  checks.push('合法用卡稿可播放、坏 JSON 修正重读、单步边界');
   const isolated = await disk();
   await chooseLoop(page, 'free-stock');
   const ordinary = page.locator('#loop-canvas-free-stock-reading');

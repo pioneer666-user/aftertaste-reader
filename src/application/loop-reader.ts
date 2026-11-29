@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isLegendKey, isLibrary, legendKey } from '../core/dependency-graph.js';
 import { isNodeId, LoopError, parseSavedLoop } from '../core/loops.js';
-import { loopTutorialPath, resolveTutorial, type TutorialStep } from '../core/loop-tutorial.js';
+import { loopTutorialPath, resolveTutorial } from '../core/loop-tutorial.js';
 import { CanvasLayoutService } from './canvas-layout.js';
 import type { LayoutReading, LayoutStore, LayoutTarget } from './canvas-layout.js';
 import { SourceError, type SourceRepository } from './fixed-source.js';
@@ -28,7 +28,7 @@ export interface LoopRoute {
 export interface LoopCanvasReading extends LayoutReading {
   result: ReadingLoop;
   cardsProblem?: ReaderProblem;
-  tutorial?: { status: 'ready'; title: string; steps: TutorialStep[] } | { status: 'cards'; title: string };
+  tutorial?: ReturnType<typeof resolveTutorial> & { status: 'ready' };
   tutorialProblem?: ReaderProblem;
 }
 
@@ -122,8 +122,7 @@ export class LoopReaderService {
     try {
       const value = await this.store.readTutorial(graph.projectRoot, id);
       if (value !== undefined) {
-        const { title, steps, usesCards } = resolveTutorial(value, graph.loop, loopTutorialPath(id), reading.result.cards);
-        reading.tutorial = usesCards ? { status: 'cards', title } : { status: 'ready', title, steps };
+        reading.tutorial = { status: 'ready', ...resolveTutorial(value, graph.loop, loopTutorialPath(id), reading.result.cards) };
       }
     } catch (error) {
       if (!(error instanceof LoopError)) throw error;

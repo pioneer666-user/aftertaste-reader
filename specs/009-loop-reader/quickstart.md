@@ -98,3 +98,7 @@ node tests/browser/loop-reader.mjs
 构建后依次运行 `node --test tests/unit/loop-tutorial.test.mjs`、`node --test tests/integration/loop-tutorial.test.mjs`、`node tests/browser/loop-tutorial.mjs`。桌面回归使用 Edge，输出到新的 `.local/D065/edge-*/`。
 
 在库存试读图先选拒绝示例，开始教程，揭晓后退回预测。打开源码、打断换步、退出并移动节点，刷新核实际布局。再按住小地图用键盘退出，或拖着拒绝节点退回预测后松手。核镜头、工具可用状态及布局文件。从末步打开固定源码，退回预测检查旧答案已收起。另以延迟布局响应检查请求快照与实际文件，按任务回执重开桌面候选。
+
+## D066 · 四步答卷接力
+
+构建后串行运行教程单元及 HTTP 检查和 `node tests/browser/loop-tutorial-trades.mjs`。需保留桌面入口时，在同一构建运行 `node tests/fixtures/loop-tutorial-trades.mjs`，双击它输出的 `reopen.cmd`。打开答卷教程，领卡后将原始答卷拖到规范化节点，留着对照窗按下一步。核验成绩时手动确认便退出，核对成绩与回执。再走完全程，逐步核 SC-021；中断、快进、库存换轮及隔离核 SC-022。

@@ -189,8 +189,7 @@ const routeIssue = computed(() => {
   return missing.length ? t('routeMissing') + ' · ' + missing.join(', ') : '';
 });
 const loop = computed(() => reading.value && 'result' in reading.value ? reading.value.result : undefined);
-const tutorial = computed(() => reading.value && 'tutorial' in reading.value ? reading.value.tutorial : undefined);
-const lesson = computed(() => tutorial.value?.status === 'ready' ? tutorial.value : undefined);
+const lesson = computed(() => reading.value && 'tutorial' in reading.value ? reading.value.tutorial : undefined);
 const stepIndex = ref(-1);
 const tutorialStep = computed(() => lesson.value?.steps[stepIndex.value]);
 const tutorialFocus = computed(() => {
@@ -713,6 +712,10 @@ function goToStep(index: number) {
   panelOpen.value = false;
   selected.value = '';
   stepIndex.value = index;
+  if (lesson.value?.usesCards) {
+    cardsOpen.value = true;
+    cardTable.value?.enterStep(step);
+  } else cardTable.value?.interrupt();
   exampleName.value = '';
   disclosure.value = undefined;
   pulse.value = new Set();
@@ -721,6 +724,18 @@ function goToStep(index: number) {
   layout.value = { ...layout.value, expanded: step.open_switches.map(legendKey) };
   render();
   cameraFrame = requestAnimationFrame(() => frameStep(previousFocus === tutorialFocus.value));
+}
+function advanceStep() {
+  if (!tutorialStep.value || !lesson.value) return;
+  if (stepIndex.value + 1 < lesson.value.steps.length) goToStep(stepIndex.value + 1);
+  else endTutorial();
+}
+function nextStep(event: MouseEvent) {
+  if (event.detail > 1 && !cardTable.value?.playing) return;
+  if (tutorialStep.value?.trade && cardTable.value) {
+    cardsOpen.value = true;
+    cardTable.value.advance();
+  } else advanceStep();
 }
 function finishTutorialGestures() {
   miniMap.value?.endGesture();
@@ -732,6 +747,7 @@ function endTutorial() {
   cancelCamera();
   navigationGeneration++;
   if (layout.value) layout.value = { ...layout.value, viewport: { ...viewport.value } };
+  cardTable.value?.leaveStep();
   stepIndex.value = -1;
   renderEdges();
 }
@@ -1269,18 +1285,17 @@ onUnmounted(() => {
         <div v-else :class="{ 'loop-canvas-heading': loop }">
           <button v-if="loop" type="button" class="loop-overview-link" :title="loop.loop.title" :inert="toolsCovered"
             :aria-label="t('loopOpenOverview') + ' · ' + loop.loop.title" @click="panelOpen = true; clearDetail()">{{ loop.loop.title }}</button>
-          <nav v-if="tutorial" class="tutorial-controls" :inert="toolsCovered" :aria-label="tutorial.title">
-            <template v-if="lesson && tutorialStep">
+          <nav v-if="lesson" class="tutorial-controls" :inert="toolsCovered" :aria-label="lesson.title">
+            <template v-if="tutorialStep">
               <span aria-live="polite">{{ stepIndex + 1 }} / {{ lesson.steps.length }}</span>
               <button type="button" :disabled="!stepIndex" @click="goToStep(stepIndex - 1)">{{ t('tutorialBack') }}</button>
-              <button type="button" class="tutorial-primary" @click="stepIndex + 1 < lesson.steps.length ? goToStep(stepIndex + 1) : endTutorial()">{{ t(stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : 'tutorialDone') }}</button>
+              <button type="button" class="tutorial-primary" @keydown.enter="$event.repeat && $event.preventDefault()" @click="nextStep">{{ t(cardTable?.playing ? 'tutorialSkip' : stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : tutorialStep.trade && !cardTable?.completed ? 'tutorialDemoDone' : 'tutorialDone') }}</button>
               <button type="button" @click="endTutorial">{{ t('tutorialExit') }}</button>
             </template>
-            <button v-else-if="lesson" type="button" class="tutorial-primary" :disabled="!editable || !idle" :title="lesson.title" @click="goToStep(0)">{{ t('tutorialStart') }}</button>
-            <span v-else>{{ t('tutorialCards') }}</span>
+            <button v-else type="button" class="tutorial-primary" :disabled="!editable || !idle" :title="lesson.title" @click="goToStep(0)">{{ t('tutorialStart') }}</button>
           </nav>
           <span v-if="example" class="example-caption" :title="example.name">{{ example.name }}</span>
-          <p v-else-if="!tutorial && !loop?.loop.examples?.length" class="canvas-node-hint">{{ t('canvasNodeHint') }}</p>
+          <p v-else-if="!lesson && !loop?.loop.examples?.length" class="canvas-node-hint">{{ t('canvasNodeHint') }}</p>
         </div>
         <div v-if="boxAnchor" ref="selectionPanel" class="selection-float canvas-group-float">
           <button v-if="!naming" type="button" class="selection-float-action" aria-keyshortcuts="Control+G"
@@ -1317,13 +1332,13 @@ onUnmounted(() => {
               :status="t(data.analysis === 'unreviewed' ? 'canvasReviewPending' : 'canvasReviewed')"
               :aria-pressed="selected === data.key" :data-box-selected="picked.has(data.key) || undefined" @click="selectDetail(data.key)" />
             <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)),
-              'trade-eligible': cardTable?.matches.has(data.key), 'trade-hover': cardTable?.hovered === data.key }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
+              'trade-eligible': cardTable?.matches.has(data.key) || cardTable?.guideNode === data.key, 'trade-hover': cardTable?.hovered === data.key }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
               :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation)">
               <small class="loop-node-number">{{ String(data.order + 1).padStart(2, '0') }}<template v-if="data.entry"> · {{ t('loopEntry') }}</template></small>
               <span>{{ data.label }}</span>
             </button>
             <button v-if="cardsOpen && active && !toolsCovered && cardSources.has(data.key)" type="button" class="card-dispenser nodrag nopan"
-              :class="{ emitted: cardTable?.issued.has(data.key) }" :aria-label="t('cardsDispense') + ' · ' + data.label" :title="t('cardsDispense')" :disabled="cardsBusy"
+              :class="{ emitted: cardTable?.issued.has(data.key), 'tutorial-issue': cardTable?.guideNode === data.key }" :aria-label="t('cardsDispense') + ' · ' + data.label" :title="t('cardsDispense')" :disabled="cardsBusy"
               @pointerdown.stop @mousedown.stop @dblclick.stop @click.stop="cardTable?.issue(data.key)">
               <span class="dispenser-slot" aria-hidden="true"><i/></span>
               <span>{{ t(cardTable?.issued.has(data.key) ? 'cardsDealAgain' : 'cardsDispense') }}</span>
@@ -1428,7 +1443,7 @@ onUnmounted(() => {
         </div>
       </section>
       <LoopCards v-if="loop?.cards && graphArea" ref="cardTable" :deck="loop.cards" :graph="graphArea" :language="language"
-        :visible="cardsOpen && active && !toolsCovered" @busy="cardsBusy = $event" />
+        :visible="cardsOpen && active && !toolsCovered" @busy="cardsBusy = $event" @advance="advanceStep" />
       <section v-if="selectedEdge && !groupEditor" class="canvas-panel canvas-panel-compact edge-details"
         :class="{ 'loop-relations': loopId }" :aria-label="t('canvasRelationshipDetails')" :inert="toolsCovered" @keydown.esc.stop="closeEdge">
         <div class="canvas-summary">
