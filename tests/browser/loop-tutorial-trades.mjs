@@ -177,8 +177,8 @@ try {
   results.push('另笔消耗后临时代演，确认前退出；所得原已在手，出示后双击只前进一步');
 
   await writeFile(path.join(practice, 'tutorial.json'), JSON.stringify({ ...sample, steps: [sample.steps[0]] }));
-  await page.reload();
-  await chooseLoop(page, 'practice');
+  await page.goto('about:blank');
+  await openReader(page, reader.url + '#aftertaste-loop/practice/receive');
   for (const fast of [false, true]) {
     const prior = await sounds();
     await start(); await nav.getByText('1 / 1', { exact: true }).waitFor();
