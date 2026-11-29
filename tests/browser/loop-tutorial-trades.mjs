@@ -176,6 +176,20 @@ try {
   await exit();
   results.push('另笔消耗后临时代演，确认前退出；所得原已在手，出示后双击只前进一步');
 
+  await writeFile(path.join(practice, 'tutorial.json'), JSON.stringify({ ...sample, steps: [sample.steps[0]] }));
+  await page.reload();
+  for (const fast of [false, true]) {
+    const prior = await sounds();
+    await start(); await deal(); await token('raw').click();
+    await drag('raw','receive'); await confirm(); await hand('guide');
+    assert.deepEqual(await graph.locator('.ground').evaluateAll(els => els.map(el => el.dataset.token)), ['receipt']);
+    await next.click();
+    if (fast) await button('跳过动画').click();
+    await button('开始教程').waitFor();
+    await hand('guide','receipt'); assert.equal(await graph.locator('.ground').count(), 0);
+    assert.deepEqual((await sounds()).map((n,i) => n - prior[i]), [1,1]);
+  }
+  results.push('同批先拾 raw 并消费，普通接演和快进都只拾地上的 receipt，总共发一次、确认一次');
   await page.reload(); await graph.locator('.cards-toggle').click(); await hand('guide');
   assert.deepEqual(writes, []); assert.equal(await readLayout(answerLayout), before);
   // Edge can retain a speculative connection to the old origin while the page is open.

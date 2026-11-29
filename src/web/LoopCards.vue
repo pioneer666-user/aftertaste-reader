@@ -43,7 +43,9 @@ const phase = ref<'input' | 'issue' | 'ground' | 'compare' | 'confirm' | 'result
 const guideNode = computed(() => !completed.value ? cue.value?.node : undefined);
 const result = ref<{ rule: string; text: string; serial: number }>();
 const sourceCards = (node: string) => [...new Set(props.deck.trades.filter(rule => !rule.input && rule.node === node).flatMap(rule => rule.outputs))];
-let skipping = false, issuedHere = false, serial = 0, epoch = 0, timer = 0, settledAt = 0, groundReady = 0;
+// Once dealt, a card leaves this visit's pickup list even if the reader later spends it.
+let awaitingPickup: Set<string> | undefined;
+let skipping = false, serial = 0, epoch = 0, timer = 0, settledAt = 0, groundReady = 0;
 const flights = new Set<Animation>();
 function trackFlight(flight: Animation) {
   flights.add(flight);
@@ -74,6 +76,7 @@ function leaveStep() {
   if (pending.value?.input && !hand.value.has(pending.value.input.card)) close(false);
   interrupt();
   cue.value = undefined;
+  awaitingPickup = undefined;
   completed.value = false;
   result.value = undefined;
 }
@@ -135,7 +138,6 @@ function arrange(cards: string[]) {
   hand.value = new Map(cards.map((id, i, all) => [id, (i + 1) / (all.length + 1)]));
   ground.value.clear();
   issued.value.clear();
-  issuedHere = false;
   groundReady = settledAt = 0;
   close(false);
 }
@@ -235,7 +237,8 @@ function issue(node: string) {
     { transform: 'scale(1.02,.98)', offset: .76 }, { transform: 'none' },
   ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' }));
   let order = 0;
-  for (const id of sourceCards(node)) {
+  const ids = sourceCards(node);
+  for (const id of ids) {
     if (ground.value.has(id) || hand.value.has(id)) continue;
     ground.value.set(id, node);
     issued.value.add(node);
@@ -243,7 +246,7 @@ function issue(node: string) {
     if (box) afterRender(() => spit(token(id), box, index));
   }
   if (cue.value?.node === node && !cue.value.input && !completed.value) {
-    issuedHere = true;
+    awaitingPickup = new Set(ids.filter(id => ground.value.has(id)));
     groundReady = performance.now() + (reduced() ? 160 : 600 + 60 * order);
     checkPickup();
   }
@@ -256,9 +259,7 @@ function markResult(rule: TradeRule, ids: string[]) {
 }
 function checkPickup() {
   const rule = cue.value;
-  if (!rule || rule.input || !issuedHere || completed.value) return;
-  const ids = sourceCards(rule.node);
-  if (ids.every(id => hand.value.has(id))) markResult(rule, ids);
+  if (rule && awaitingPickup?.size === 0 && !completed.value) markResult(rule, sourceCards(rule.node));
 }
 defineExpose({ issue, issued, matches, hovered, enterStep, leaveStep, interrupt, advance, playing, completed, guideNode });
 const loose = computed(() => {
@@ -274,7 +275,7 @@ const loose = computed(() => {
 function hang(id: string, at: number, from?: { x: number; y: number }, tossed = true) {
   ground.value.delete(id);
   hand.value.set(id, at);
-  checkPickup();
+  if (awaitingPickup?.delete(id)) checkPickup();
   afterRender(() => {
     const el = token(id);
     const visit = epoch;
@@ -365,18 +366,17 @@ function advance() {
   if (completed.value) { finishResult(fast); return; }
 
   if (!rule.input) {
-    const ids = sourceCards(rule.node);
     const collect = () => {
-      for (const id of ids) pickup(id);
+      for (const id of awaitingPickup ?? []) pickup(id);
       finishResult(fast);
     };
     const dispense = () => {
       phase.value = 'ground';
-      if (!issuedHere || ids.some(id => !ground.value.has(id) && !hand.value.has(id))) issue(rule.node);
+      if (!awaitingPickup) issue(rule.node);
       if (fast) collect();
       else later(Math.max(160, groundReady - performance.now()), collect);
     };
-    if (issuedHere || fast) dispense();
+    if (awaitingPickup || fast) dispense();
     else { phase.value = 'issue'; later(reduced() ? 160 : 320, dispense); }
     return;
   }
