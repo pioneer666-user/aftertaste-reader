@@ -42,6 +42,7 @@ const completed = ref(false), playing = ref(false);
 const phase = ref<'input' | 'issue' | 'ground' | 'compare' | 'confirm' | 'result'>();
 const guideNode = computed(() => !completed.value ? cue.value?.node : undefined);
 const result = ref<{ rule: string; text: string; serial: number }>();
+const deposit = ref<{ card: string; x: number; y: number }>();
 const sourceCards = (node: string) => [...new Set(props.deck.trades.filter(rule => !rule.input && rule.node === node).flatMap(rule => rule.outputs))];
 // Once dealt, a card leaves this visit's pickup list even if the reader later spends it.
 let awaitingPickup: Set<string> | undefined;
@@ -70,6 +71,7 @@ function interrupt() {
   drag.value = undefined;
   for (const flight of flights) flight.cancel();
   flights.clear();
+  deposit.value = undefined;
   rope.settle();
 }
 function leaveStep() {
@@ -80,9 +82,10 @@ function leaveStep() {
   completed.value = false;
   result.value = undefined;
 }
-function enterStep(step: TutorialStep) {
+function enterStep(step: TutorialStep, forward: boolean) {
+  const retained = forward ? new Map(hand.value) : undefined;
   leaveStep();
-  arrange(step.hand ?? []);
+  arrange(step.hand ?? [], retained);
   cue.value = props.deck.trades.find(rule => rule.id === step.trade?.id);
   if (step.trade?.mode === 'compare') openTrade(cue.value!);
 }
@@ -134,8 +137,10 @@ function nextSlot() {
   }
   return left + width / 2;
 }
-function arrange(cards: string[]) {
-  hand.value = new Map(cards.map((id, i, all) => [id, (i + 1) / (all.length + 1)]));
+function arrange(cards: string[], retained?: Map<string, number>) {
+  hand.value = retained ? new Map([...retained].filter(([id]) => cards.includes(id)))
+    : new Map(cards.map((id, i) => [id, (i + 1) / (cards.length + 1)]));
+  for (const id of cards) if (!hand.value.has(id)) hand.value.set(id, nextSlot());
   ground.value.clear();
   issued.value.clear();
   groundReady = settledAt = 0;
@@ -192,21 +197,25 @@ const dialogAt = computed(() => {
   const right = box.x + box.w + 12;
   const x = right + w <= size.value.w ? right : box.x - w - 12 >= 8 ? box.x - w - 12 : (size.value.w - w) / 2;
   const y = x < box.x + box.w && x + w > box.x ? box.y + box.h + 10 : box.y + (box.h - h) / 2;
-  return { left: clamp(x, 8, size.value.w - w - 8) + 'px', top: clamp(y, 8, size.value.h - h - 8) + 'px' };
+  const bottom = props.graph.parentElement?.querySelector('.tutorial-bottom') ? 66 : 8;
+  const ceiling = bottom === 8 ? 8 : clamp(size.value.h - h - bottom, 8, 132);
+  return { left: clamp(x, 8, size.value.w - w - 8) + 'px', top: clamp(y, ceiling, size.value.h - h - bottom) + 'px' };
 });
 function animate(el: HTMLElement | undefined | null, frames: Keyframe[], duration: number, delay = 0) {
   if (el && !skipping && !reduced()) return trackFlight(el.animate(frames, { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.2,.75,.22,1)' }));
 }
-function fly(el: HTMLElement | undefined | null, from: { x: number; y: number }, duration: number, delay = 0, arc = true) {
+function fly(el: HTMLElement | undefined | null, from: { x: number; y: number }, duration: number, delay = 0, arc = true, bend = 0) {
   if (!el || reduced()) return;
   const box = el.getBoundingClientRect();
   const dx = from.x - box.x - box.width / 2, dy = from.y - box.y - box.height / 2;
   const lift = arc ? clamp(Math.hypot(dx, dy) * .34, 58, 110) : 0;
-  return animate(el, [
-    { translate: dx + 'px ' + dy + 'px', rotate: '-9deg', scale: '.85' },
-    { translate: dx * .45 + 'px ' + (dy * .45 - lift) + 'px', rotate: '5deg', offset: .55 },
-    { translate: '0 0', rotate: '0deg', scale: '1' },
-  ], duration, delay);
+  const frames = Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24, remaining = 1 - t, curve = 4 * t * remaining;
+    return { translate: (dx * remaining + bend * curve) + 'px ' + (dy * remaining - lift * curve) + 'px',
+      rotate: (-8 * remaining + 5 * curve) + 'deg', scale: String(.86 + .14 * t),
+      opacity: delay && !i ? 0 : 1 };
+  });
+  return animate(el, frames, duration, delay);
 }
 function spit(el: HTMLButtonElement | undefined | null, source: DOMRect, order: number) {
   if (!el || skipping || reduced()) return;
@@ -251,11 +260,11 @@ function issue(node: string) {
     checkPickup();
   }
 }
-function markResult(rule: TradeRule, ids: string[]) {
+function markResult(rule: TradeRule, ids: string[], lastLanding = 0) {
   completed.value = true;
   result.value = { rule: rule.id, serial: ++serial, text: t(rule.input ? 'tutorialSettled' : 'tutorialPickup') + ' · ' +
     (rule.destination ?? ids.map(id => faces.value.get(id)!.name).join('、')) };
-  settledAt = performance.now() + (reduced() ? 280 : 780);
+  settledAt = performance.now() + (reduced() ? 280 : Math.max(780, lastLanding + 430));
 }
 function checkPickup() {
   const rule = cue.value;
@@ -272,7 +281,7 @@ const loose = computed(() => {
     return [{ id, x: clamp(s.x + s.w / 2 - 74, 4, size.value.w - 152), y: clamp(s.y + s.h + 28 + i * 72, 4, size.value.h - 70) }];
   });
 });
-function hang(id: string, at: number, from?: { x: number; y: number }, tossed = true) {
+function hang(id: string, at: number, from?: { x: number; y: number }, tossed = true, delay = 0, bend = 0, duration = tossed ? 380 : 120) {
   ground.value.delete(id);
   hand.value.set(id, at);
   if (awaitingPickup?.delete(id)) checkPickup();
@@ -281,11 +290,11 @@ function hang(id: string, at: number, from?: { x: number; y: number }, tossed = 
     const visit = epoch;
     const catchCard = () => {
       if (visit === epoch && props.visible && token(id) === el && hand.value.get(id) === at) {
-        rope.pluck(hand.value.keys(), 11, id, at < .5 ? 10 : -10);
+        rope.pluck([id], 4, id, at < .5 ? 7 : -7);
         playCardSound('clip');
       }
     };
-    const flight = from && fly(el, from, tossed ? 380 : 120, 0, tossed);
+    const flight = from && fly(el, from, duration, delay, tossed, bend);
     if (flight) flight.onfinish = catchCard;
     else catchCard();
   });
@@ -307,12 +316,36 @@ function confirm(fast = false) {
   }
   const box = stepElement(trade.node)?.getBoundingClientRect();
   const origin = box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const input = token(trade.input.card);
+  const inputBox = input?.getBoundingClientRect();
   close(false);
   if (trade.input.use === 'consume') hand.value.delete(trade.input.card);
   playCardSound('trade');
-  for (const id of trade.outputs) if (!hand.value.has(id)) hang(id, nextSlot(), origin);
+  let lastLanding = 0;
+  const outputs = trade.outputs.filter(id => !hand.value.has(id));
+  const showing = trade.input.use === 'show';
+  if (showing && !fast && !reduced()) rope.pluck([trade.input.card], 2, trade.input.card, -7);
+  for (const [i, id] of outputs.entries()) {
+    const delay = (showing ? 150 : 0) + i * Math.min(190, 900 / Math.max(1, outputs.length - 1));
+    const at = nextSlot();
+    hang(id, at, origin, true, delay, at < .5 ? -58 : 58, 580);
+    lastLanding = delay + 580;
+  }
+  if (!trade.outputs.length && !showing && origin && inputBox && layer.value && !fast && !reduced()) {
+    const bounds = layer.value.getBoundingClientRect();
+    deposit.value = { card: trade.input.card, x: origin.x - bounds.x, y: origin.y - bounds.y };
+    const landing = deposit.value;
+    afterRender(() => {
+      const paper = layer.value?.querySelector<HTMLElement>('.trade-deposit');
+      const flight = fly(paper, { x: inputBox.x + inputBox.width / 2, y: inputBox.y + inputBox.height / 2 }, 460);
+      const clear = () => { if (deposit.value === landing) deposit.value = undefined; };
+      if (flight) flight.onfinish = clear;
+      else clear();
+    });
+    lastLanding = 460;
+  }
   if (designated) {
-    markResult(trade, trade.outputs);
+    markResult(trade, trade.outputs, lastLanding);
     if (playing.value) finishResult(fast);
   }
   if (!playing.value) afterRender(() => (token(trade.outputs[0] ?? trade.input!.card) ?? stepElement(trade.node))?.focus({ preventScroll: true }));
@@ -414,6 +447,7 @@ function cancelDialog() {
 }
 function start(e: PointerEvent, id: string) {
   if (playing.value || e.button !== 0 || !e.isPrimary || drag.value || pending.value || full.value) return;
+  if (result.value && flights.size) { interrupt(); settledAt = 0; }
   const el = e.currentTarget as HTMLElement;
   el.setPointerCapture(e.pointerId);
   drag.value = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, tilt: 0, moved: false };
@@ -498,6 +532,8 @@ watchEffect(cleanup => {
     <p v-if="cue && (result || playing)" class="tutorial-trade-status" role="status" :key="result?.serial" :data-settled-trade="result?.rule">
       {{ result?.text ?? t('tutorialDemo') }}
     </p>
+    <div v-if="deposit" class="card-token trade-deposit" aria-hidden="true" :data-color="faces.get(deposit.card)!.color"
+      :style="{ left: deposit.x + 'px', top: deposit.y + 'px' }"><LoopCardPaper :card="faces.get(deposit.card)!"/></div>
     <section v-if="pending?.input || full" ref="dialog" class="card-dialog" :class="{ 'card-full': full, 'tutorial-press': phase === 'confirm' }" :style="pending ? dialogAt : {}"
       role="dialog" tabindex="-1" :aria-label="full ? faces.get(full)!.name : t('cardsConfirm')">
       <LoopTrade v-if="pending?.input" :trade="pending" :faces="faces" :language="language"

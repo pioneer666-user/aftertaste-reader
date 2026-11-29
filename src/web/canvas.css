@@ -762,3 +762,22 @@
 @media (max-width: 760px) { .loop-canvas-heading:has(.tutorial-controls) { flex-wrap: wrap; } }
 
 .canvas-workspace:has(.tutorial-controls) .cards-rope { top: 46px; }
+.tutorial-bottom {
+  position: absolute; z-index: 6; bottom: 12px; left: calc((100% - var(--reader-edge)) / 2); transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - var(--reader-edge) - 16px); box-sizing: border-box; justify-content: center;
+  border: 1px solid var(--divider); box-shadow: 0 3px 12px color-mix(in srgb, var(--shadow-ink) 12%, transparent);
+}
+.edge-ink[data-tutorial-history] .vue-flow__edge-path { opacity: .67; }
+.foreground-edges .awaiting-reveal { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .foreground-edges g { transition: opacity 140ms ease-out; }
+  .tutorial-emerge { animation: tutorial-branch-in 220ms ease-out; }
+  @keyframes tutorial-branch-in { from { opacity: .15; transform: translateY(5px); } }
+}
+@media (max-width: 1200px) {
+  .canvas-workspace:not(.reader-stowed):has(.tutorial-bottom) .canvas-dock { bottom: 62px; }
+}
+@media (max-width: 760px) {
+  .canvas-workspace:has(.tutorial-bottom) .canvas-dock { bottom: 62px; }
+  .loop-canvas .canvas-workspace:has(.tutorial-bottom) { --reader-width: min(45%, 310px); }
+}

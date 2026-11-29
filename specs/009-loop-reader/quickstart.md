@@ -102,3 +102,9 @@ node tests/browser/loop-reader.mjs
 ## D066 · 四步答卷接力
 
 构建后串行运行教程单元及 HTTP 检查和 `node tests/browser/loop-tutorial-trades.mjs`。需保留桌面入口时，在同一构建运行 `node tests/fixtures/loop-tutorial-trades.mjs`，双击它输出的 `reopen.cmd`。打开答卷教程，领卡后将原始答卷拖到规范化节点，留着对照窗按下一步。核验成绩时手动确认便退出，核对成绩与回执。再走完全程，逐步核 SC-021；中断、快进、库存换轮及隔离核 SC-022。
+
+## D067 · 对照两段常速播放
+
+从 [D067 回执](../../docs/work/2026/11/D067-loop-tutorial-motion/handoff.md) 打开库存或答卷。库存第 2 步停在预测，点下一步观察分支、箭头和讲解出现的次序。立即回退应恢复预测。再到第 5、6 步比较两轮路线。答卷第 2 步拖原始答卷到规范化节点，读完左右卡面，点底栏「下一步」接演。第 3 步手动确认，看成绩卡及回执。第 4 步确认时看调试记录的去向。
+
+构建后依次运行 `node tests/browser/loop-tutorial.mjs` 和 `node tests/browser/loop-tutorial-trades.mjs`。可将 `AFTERTASTE_TUTORIAL_RUNS` 指向新的本机采集目录。后者还检查揭晓中回退及两次起飞之间退出后的实际持牌。

@@ -145,6 +145,17 @@ try {
   }
   results.push('确认前后分别退出或回退，旧回调到期后复查，退出前的普通窗口仍可确认');
 
+  await start(); await nextStep(2); await next.click();
+  await page.waitForFunction(() => {
+    const result = document.querySelector('.cards-layer[data-demo-phase="result"]');
+    const active = id => result?.querySelector('[data-token="' + id + '"]')?.getAnimations()[0]?.effect?.getComputedTiming().progress;
+    const first = active('record');
+    return first != null && first > 0 && active('removed') === 0;
+  }, undefined, { polling: 'raf' });
+  await button('退出教程').press('Enter'); await quiet();
+  await button('开始教程').waitFor(); await hand('guide','record','removed');
+  results.push('第一张所得在飞、第二张尚在延迟内退出，两张实有所得留绳，延迟切步取消');
+
   // Hold a real pointer capture while navigating with the keyboard.
   await start(); await nextStep(2); await page.waitForTimeout(400);
   await drag('raw','normalize',false);
@@ -203,6 +214,19 @@ try {
 
   const stock = await createTutorialProject('stock', true);
   reader = await startTestReader(stock.project, 0);
+  await openReader(page, reader.url + '#aftertaste-loop/stock-checkout/start');
+  await start(); await next.click();
+  await graph.locator('[data-tutorial-step="predict"]').waitFor();
+  await page.waitForTimeout(390);
+  const prediction = await graph.locator('.tutorial-card').elementHandle();
+  await next.click();
+  await graph.locator('[data-step="reject"]').waitFor();
+  assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
+  await button('上一步').press('Enter'); await quiet();
+  assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
+  assert.equal(await node('reject').count(), 0);
+  await exit();
+  results.push('同焦点揭晓中回预测，原浮卡外框保留，过期答案和拒绝分支未再出现');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openReader(page, reader.url + '#aftertaste-loop/stock-checkout/start');
   await start(); await next.click(); await next.click(); await next.click();
