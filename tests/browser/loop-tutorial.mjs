@@ -90,8 +90,9 @@ try {
   await shown('reject');
   assert.equal(await graph.locator('[data-route-edge]').count(), 1);
   await graph.locator('.tutorial-card').getByRole('button', { name: '对照源码' }).click();
-  const source = page.locator('#loop-source-' + loopId + ':visible');
+  const source = graph.locator('.loop-node-source:visible');
   assert.match(await source.innerText(), new RegExp(files.commit));
+  assert.equal(await source.getAttribute('data-source-for'), 'reject');
   await page.keyboard.press('Escape');
   // Trade by hand during a card-free lesson. Navigating must preserve the actual result.
   await settle();
@@ -138,7 +139,8 @@ try {
   await page.screenshot({ path: path.join(files.run, 'compare.png') });
   await compareSource.click();
   await source.waitFor();
-  assert.equal(await source.locator('.loop-source-header strong').innerText(), 'stock.mjs');
+  assert.equal(await source.getAttribute('data-source-for'), 'decision');
+  assert.match(await source.locator('.loop-source-header').innerText(), /stock\.mjs/u);
   for (let i = 0; i < 4; i++) await back();
   await settle();
   assert.deepEqual(await snap(), prediction);

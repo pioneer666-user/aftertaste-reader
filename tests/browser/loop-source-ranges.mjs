@@ -8,7 +8,7 @@ import { addStockExplanation, advanceSource, command, createSourceProject, git, 
 import { openReader, startTestReader } from '../fixtures/reader-session.mjs';
 import { chooseLoop } from './loop-controls.mjs';
 
-const root = path.join(repository, '.local', 'D064');
+const root = path.join(repository, '.local', process.env.AFTERTASTE_TEST_TASK ?? 'D064');
 await mkdir(root, { recursive: true });
 const run = await mkdtemp(path.join(root, 'browser-'));
 const project = path.join(run, 'project');
@@ -56,10 +56,19 @@ try {
   };
   listen();
   const step = id => page.locator(`[data-reading-step="${id}"]`);
+  const card = id => page.locator('[data-step="' + id + '"]');
+  const sourceWindow = id => page.locator('.loop-node-source[data-source-for="' + id + '"]');
+  const openWindow = async id => {
+    await card(id).press('Enter');
+    await page.locator('.loop-node-actions button').press('Enter');
+    const window = sourceWindow(id);
+    await window.waitFor();
+    return window;
+  };
   const openSource = async id => {
     const trigger = step(id).locator('.loop-source-trigger');
     if (await trigger.getAttribute('aria-pressed') !== 'true') await trigger.click();
-    const panel = page.locator('.loop-source-panel:visible');
+    const panel = page.locator('.loop-source-panel:not(.loop-node-source):visible');
     await panel.waitFor();
     return panel;
   };
@@ -133,6 +142,16 @@ try {
   assert.match(await step('choice').locator('.loop-original').innerText(), new RegExp(pureBody));
   assert.equal(await step('choice').locator('.loop-source-trigger').count(), 0);
   await page.locator('.loop-reader-toggle').click();
+  const first = await openWindow('start');
+  const second = await openWindow('reject');
+  assert.match(await first.locator('.loop-source-header').innerText(), /checkout\.mjs.*3–4/us);
+  assert.match(await second.locator('.loop-source-header').innerText(), /checkout\.mjs.*4–4/us);
+  assert.equal(await first.locator('.source-line').count(), 2);
+  assert.equal(await second.locator('.source-line').count(), 1);
+  await card('choice').press('Enter');
+  assert.equal(await page.locator('.loop-node-actions').count(), 0);
+  await first.getByRole('button', { name: '关闭源码' }).press('Enter');
+  await second.getByRole('button', { name: '关闭源码' }).press('Enter');
   await page.getByRole('button', { name: '闭环卡片', exact: true }).click();
   await page.getByRole('button', { name: '出卡 · 拒绝并保留原库存', exact: true }).click();
   await page.getByRole('button', { name: '取卡 · 库存未变化', exact: true }).waitFor();
@@ -148,11 +167,14 @@ try {
     await openReader(page, reader.url + readerTarget);
     await step('start').locator('.loop-step-explanation').waitFor();
     const missing = await openSource('start');
-    const alert = missing.getByRole('alert');
-    await alert.waitFor();
-    assert.match(await alert.innerText(), /OBJECT_UNAVAILABLE|GIT_READ_FAILED/u);
-    assert.match(await missing.innerText(), /checkout\.mjs[\s\S]*3–4/u);
-    assert.match(await missing.innerText(), new RegExp(mixedSource.commit));
+    const canvasSource = await openWindow('start');
+    for (const evidence of [missing, canvasSource]) {
+      const alert = evidence.getByRole('alert');
+      await alert.waitFor();
+      assert.match(await alert.innerText(), /OBJECT_UNAVAILABLE|GIT_READ_FAILED/u);
+      assert.match(await evidence.innerText(), /checkout\.mjs[\s\S]*3–4/u);
+      assert.match(await evidence.innerText(), new RegExp(mixedSource.commit));
+    }
     assert.match(await step('start').locator('.loop-step-explanation').innerText(), /还没有被修改/u);
     report.checks.push('固定 blob 缺失仍读步骤讲解，源码面板显示实际位置与错误');
   } finally {

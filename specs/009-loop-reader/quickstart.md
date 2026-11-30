@@ -118,3 +118,7 @@ node tests/browser/loop-reader.mjs
 观察旁白步号左侧的小声波。标准动效下三根短线交错起伏，系统设置为减少动态时静止。
 
 构建后串行运行 `node tests/browser/loop-tutorial.mjs`、`node tests/browser/loop-step-preview.mjs` 和 `node tests/browser/loop-tutorial-trades.mjs`。固定构建、重开脚本、录像和几何证据见 [D069 回执](../../docs/work/2026/11/D069-loop-tutorial-callout/handoff.md)。
+
+## D070 · Marked 并排对读
+
+按 [D068 盲测说明](../../experiments/D068-loop-tutorial-authoring/README.md) 准备固定 Marked 试读。把项目路径设为 `AFTERTASTE_MARKED_PROJECT`，用 Node 24 构建后，从本仓库执行 `node tests/browser/loop-node-source.mjs`。脚本复制该样例，在两种桌面宽度核 SC-024。另串行运行直接行段、附注、教程、选文历史回归，覆盖样例中的同文件步骤、右栏、预测与揭晓以及选文操作。

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { nextTick, onUnmounted, ref, watch } from 'vue';
+import SelectionFloat from './SelectionFloat.vue';
 import NoteIcon from './NoteIcon.vue';
 import { fitFloatingAxis } from './floating-position.js';
 import { translate } from './i18n.js';
@@ -13,15 +14,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ addToNotes: [] }>();
 const t = (key: string) => translate(props.language, key);
-const control = ref<HTMLElement>();
 const button = ref<HTMLButtonElement>();
 const manualPanel = ref<HTMLElement>();
 const manualInput = ref<HTMLTextAreaElement>();
 const manualText = ref('');
 const copied = ref(false);
-const keyboardLabel = ref(false);
 let feedbackTimer: number | undefined;
-let observer: ResizeObserver | undefined;
 let attempt = 0;
 
 function focusButton() {
@@ -29,16 +27,15 @@ function focusButton() {
 }
 
 function placePanel() {
-  const panel = props.anchor ? control.value : manualPanel.value;
+  if (props.anchor) return;
+  const panel = manualPanel.value;
   const bounds = button.value?.getBoundingClientRect();
-  const point = props.anchor ?? (bounds && { x: bounds.right, y: bounds.bottom });
+  const point = bounds && { x: bounds.right, y: bounds.bottom };
   if (!panel || !point) return;
   const width = panel.offsetWidth;
   const height = panel.offsetHeight;
   const left = fitFloatingAxis(point.x, width, window.innerWidth);
   const top = fitFloatingAxis(point.y, height, window.innerHeight);
-  const readingTop = panel.closest('.reading-pane, .canvas-inspector')?.getBoundingClientRect().top ?? 0;
-  panel.classList.toggle('labels-below', top - readingTop < 48);
   panel.style.left = left + 'px';
   panel.style.top = top + 'px';
 }
@@ -76,29 +73,20 @@ watch(() => props.location, () => {
   copied.value = false;
   manualText.value = '';
 });
-watch(() => props.anchor, placePanel, { flush: 'post' });
 watch(manualText, text => {
   if (text) window.addEventListener('resize', placePanel);
   else window.removeEventListener('resize', placePanel);
 });
-onMounted(() => {
-  if (!props.anchor || !control.value) return;
-  if (props.step) control.value.showPopover();
-  placePanel();
-  observer = new ResizeObserver(placePanel);
-  observer.observe(control.value);
-});
 onUnmounted(() => {
   ++attempt;
-  observer?.disconnect();
   window.removeEventListener('resize', placePanel);
   window.clearTimeout(feedbackTimer);
 });
 </script>
 
 <template>
-  <div ref="control" :popover="step && anchor ? 'manual' : undefined" class="block-location-control" :class="{ 'selection-copy-panel selection-float': anchor, 'keyboard-label': keyboardLabel }"
-    @focusin="keyboardLabel = true" @pointermove="keyboardLabel = false">
+  <component :is="anchor ? SelectionFloat : 'div'" v-bind="anchor ? { anchor, topLayer: step } : {}"
+    :class="anchor ? 'selection-copy-panel' : 'block-location-control'">
     <button ref="button" type="button" :class="anchor ? 'selection-copy-action selection-float-action' : 'block-copy-button'"
       :aria-label="t(step ? 'copyStepLocation' : 'copyBlockLocation')" :title="anchor ? undefined : t(step ? 'copyStepLocation' : 'copyBlockLocation')"
       @mousedown="anchor && $event.preventDefault()" @click="copyLocation">
@@ -117,7 +105,7 @@ onUnmounted(() => {
         :aria-label="t(step ? 'manualStepLocation' : 'manualBlockLocation')" :value="manualText"></textarea>
       <button type="button" @click="dismissManual">{{ t('closeBlockLocation') }}</button>
     </div>
-  </div>
+  </component>
 </template>
 
 <style scoped>
@@ -153,62 +141,6 @@ onUnmounted(() => {
   border-bottom: 0;
   border-radius: 2px 0 0;
 }
-.selection-copy-panel {
-  position: fixed;
-  inset: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 0;
-  padding: 1px 3px;
-  border: 1px solid var(--control-rim);
-  border-radius: 10px;
-  background: var(--panel);
-  box-shadow: inset 0 1px color-mix(in srgb, var(--paper) 95%, transparent), 0 2px 7px color-mix(in srgb, var(--shadow-ink) 12%, transparent);
-}
-@supports (backdrop-filter: blur(4px)) {
-  .selection-copy-panel {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--paper) 52%, transparent), transparent 65%), color-mix(in srgb, var(--panel) 70%, transparent);
-    backdrop-filter: blur(4px);
-  }
-}
-@media (forced-colors: active) {
-  .selection-copy-panel { background: Canvas; border-color: ButtonText; backdrop-filter: none; }
-}
-.selection-copy-panel .selection-float-action {
-  display: inline-grid;
-  place-items: center;
-  vertical-align: middle;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  background: transparent;
-  color: var(--text);
-  padding: 0;
-}
-.selection-float-action svg { width: 16px; height: 16px; }
-.selection-float-action:is(:hover, :focus-visible) { background: var(--hover); border-color: var(--control-rim); }
-@media (pointer: coarse) {
-  .selection-copy-panel .selection-float-action { width: 44px; min-height: 44px; }
-}
-.selection-label {
-  display: none;
-  position: absolute;
-  inset: auto 0 calc(100% + 4px);
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--text);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: normal;
-  pointer-events: none;
-}
-.labels-below .selection-label { inset-block: calc(100% + 4px) auto; }
-.selection-float-action:is(:hover, :focus-visible) .selection-label { display: block; }
-.selection-copy-panel:not(.keyboard-label):has(button:hover) button:not(:hover) .selection-label,
-.keyboard-label:has(:focus-visible) button:not(:focus-visible) .selection-label { display: none; }
 .location-copy-manual button {
   min-height: 32px;
   padding: 5px 10px;

@@ -8,7 +8,7 @@ import { createReadingLayoutProject } from '../fixtures/canvas-reading-layout.mj
 import { addAnnotationLoops } from '../fixtures/loop-annotations.mjs';
 import { chooseLoop } from './loop-controls.mjs';
 
-const root = path.join(repository, '.local/D051');
+const root = path.join(repository, '.local', process.env.AFTERTASTE_TEST_TASK ?? 'D051');
 await mkdir(root, { recursive: true });
 const run = await mkdtemp(path.join(root, 'browser-'));
 const project = path.join(run, 'project');
@@ -79,8 +79,9 @@ try {
   assert.equal(await panel.getAttribute('aria-expanded'), 'false');
   assert.equal(await graph.locator('.loop-relations [data-relation]').count(), 3);
   await note('check').getByRole('button', { name: /src.rules.mjs.*1–7/ }).click();
-  const source = page.locator('.loop-source-panel:visible');
+  const source = graph.locator('.loop-node-source[data-source-for="check"]');
   await source.waitFor();
+  assert.equal(await panel.getAttribute('aria-expanded'), 'false');
   assert.match(await source.innerText(), /Number\.isInteger/);
   const artifact = JSON.parse(await readFile(path.join(project, 'docs/aftertaste/loops/quantity-branches/current/loop.json')));
   assert.ok((await source.innerText()).includes(artifact.source_commit));
@@ -140,7 +141,12 @@ try {
     assert.ok(Math.abs(a.x - b.x) < 1 && Math.abs(a.y + a.height - b.y) < 1);
   };
   await drag(card('paths')); await attached();
+  await note('paths').locator('.annotation-link').filter({ hasText: '对照源码' }).click();
+  const leader = graph.locator('[data-source-leader="paths"] path');
+  const beforeGroup = await leader.getAttribute('d');
   await drag(graph.locator('.group-handle').first()); await attached();
+  assert.notEqual(await leader.getAttribute('d'), beforeGroup);
+  await graph.locator('[data-source-for="paths"]').getByRole('button', { name: '关闭源码' }).click();
   await saved(() => graph.locator('.canvas-zoom button').last().click()); await attached();
   await graph.getByRole('button', { name: '重新布局', exact: true }).click();
   await saved(() => graph.getByRole('dialog').getByRole('button', { name: '重新布局' }).click());

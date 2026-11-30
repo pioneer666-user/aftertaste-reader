@@ -1,6 +1,6 @@
 export const canvasControls = '.canvas-rail, .canvas-dock, .loop-canvas-heading > *, .loop-relations, .loop-reader-toggle, ' +
   '.canvas-group-float, .loop-group-menu, .loop-annotation.expanded, .canvas-workspace:not(.reader-stowed) .canvas-inspector, ' +
-  '.canvas-tools[open] .canvas-tools-menu, .example-panel:popover-open, .switch-directions button, .loop-source-panel, ' +
+  '.canvas-tools[open] .canvas-tools-menu, .example-panel:popover-open, .switch-directions button, .loop-source-panel, .loop-node-actions, ' +
   '.cards-rope, .card-token, .card-dispenser, .card-dialog, .tutorial-bottom, .tutorial-trade-status';
 
 export const canvasCards = 'button[data-step], button[data-legend], .loop-group-bar';
