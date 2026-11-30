@@ -2,11 +2,11 @@
 
 ## 当前结论与入口
 
-- **候选自测完成、独审复核通过，已按作者授权合入本地 dev；体验反馈仍待作者试读。** 成果候选 `7c4fdc3`，批准派单 `b26d217`，比较基线为该提交的父提交 `3dde43e`。两份首页：[简体中文](../../../../../README.md) · [English](../../../../../README.en.md)。
-- [本地候选安装包](../../../../../.local/D073/rc1/aftertaste-reader-0.1.0-alpha.3.tgz) · [SHA256SUMS.txt](../../../../../.local/D073/rc1/SHA256SUMS.txt)。SHA-256 `792ce787f1998958a96c5b243ac6d409935e29db5b23fa4d26e695383b54bed7`，2,330,446 字节。下载入口仍指已有发行列表；本包未公开发布。
+- **[回味 v0.1.0-alpha.3 已在 GitHub 公开预发行](https://github.com/pioneer666-user/aftertaste-reader/releases/tag/v0.1.0-alpha.3)。** 2026-11-30 作者明确要求「可以推送到远程并发布alpha.3了。你来做吧」。北京时间 21:48 公开。受审成果为 `7c4fdc3`，正式标签指向 `943ed95cb02dceb7af2e54ea00323581f0656be5`；其间差异仅为本单回执与独审记录。批准派单为 `b26d217`，基线为 `3dde43e`。两份首页：[简体中文](../../../../../README.md) · [English](../../../../../README.en.md)。
+- [公开安装包](https://github.com/pioneer666-user/aftertaste-reader/releases/download/v0.1.0-alpha.3/aftertaste-reader-0.1.0-alpha.3.tgz) · [公开校验文件](https://github.com/pioneer666-user/aftertaste-reader/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt)。发布后匿名访问页面返回 HTTP 200，下载两个附件并与本地受审文件逐字节比对，两项一致。安装包为 2,330,446 字节，SHA-256 为 `792ce787f1998958a96c5b243ac6d409935e29db5b23fa4d26e695383b54bed7`，与公开校验文件相符。同时查得远端 `main`、`dev` 及标签目标均为上述发布提交。[公开下载核验记录](../../../../../.local/D073/release/public-verification.json)
 - 作者在本机双击对应脚本，将窗口中 `url` 的值复制到浏览器：[主线档](../../../../../.local/D073/rc1/open-mainline.cmd) · [深档](../../../../../.local/D073/rc1/open-deep.cmd) · [答卷教程](../../../../../.local/D073/rc1/open-answer.cmd) · [alpha.2 收藏闭环](../../../../../.local/D073/rc1/open-bookmark.cmd)。这些入口使用同一候选安装和各自隔离项目。重点请对读两档：主线是否回答了问题，深档多解释的一层原因是否有帮助；也请看两份首页是否能引导首次开读。
-- **建议发布，待作者试读并另行授权公开发布。** 本批未改产品程序或 Skill 行为；已知 960 像素双窗的浮动按钮会遮住局部文字，但可从旁边未遮挡的源码文字选择，细节见下文。作者尚未验收。
-- 2026-11-30 作者回复「合并到dev」，明确授权本地整合，未逐项反馈试读体验。已合入本地 `dev`，合并提交 `f4ffc8eb480af283a3ef06332e8febe8b0b260ab`，父提交为 `b26d217` 和 `ac2d9ec`；合并树与任务分支尖端一致。已确认任务分支进入 `dev`、试读资源独立于分支，并正常删除本地 `codex/release-alpha-3`。未移动 `main`、打标签、推送或公开发布。
+- 已知 960 像素分屏同时打开两扇源码窗时，浮动按钮可能遮住局部文字，旁边未遮挡的源码仍可选择。公开发行说明已注明此限制。作者对具体教学体验可继续反馈。
+- 2026-11-30 作者先回复「合并到dev」，授权本地整合。合并提交为 `f4ffc8eb480af283a3ef06332e8febe8b0b260ab`，父提交为 `b26d217` 和 `ac2d9ec`。合并树与任务分支尖端一致。已确认任务分支进入 `dev`、试读资源独立于分支，并正常删除本地 `codex/release-alpha-3`。此后按作者单独给出的公开发布授权，将远端两分支快进并推送注释标签。
 
 ## 依据与验证
 
