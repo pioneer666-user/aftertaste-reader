@@ -1481,11 +1481,14 @@ onUnmounted(() => {
       </section>
       <div ref="tutorialFooter" :class="tutorialStep ? 'tutorial-footer' : 'canvas-detail-slot'">
         <nav v-if="lesson && tutorialStep" class="tutorial-controls tutorial-bottom" :inert="toolsCovered" :aria-label="lesson.title">
-          <span aria-live="polite">{{ stepIndex + 1 }} / {{ lesson.steps.length }}</span>
+          <span class="tutorial-count" aria-live="polite">{{ String(stepIndex + 1).padStart(2, '0') }} / {{ String(lesson.steps.length).padStart(2, '0') }}</span>
+          <div class="tutorial-dots" aria-hidden="true" :style="{ '--step-count': lesson.steps.length }">
+            <i v-for="(step, index) in lesson.steps" :key="step.id" :class="{ current: index === stepIndex, past: index < stepIndex }"></i>
+          </div>
           <span class="tutorial-step-title" :title="tutorialCopy?.title">{{ tutorialCopy?.title }}</span>
           <button type="button" :disabled="!stepIndex" @click="goToStep(stepIndex - 1)">{{ t('tutorialBack') }}</button>
-          <button type="button" class="tutorial-primary" @keydown.enter="$event.repeat && $event.preventDefault()" @click="nextStep">{{ t(cardTable?.playing ? 'tutorialSkip' : stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : tutorialStep.trade && !cardTable?.completed ? 'tutorialDemoDone' : 'tutorialDone') }}</button>
-          <button type="button" @click="endTutorial">{{ t('tutorialExit') }}</button>
+          <button type="button" class="tutorial-primary" :class="{ skipping: cardTable?.playing }" @keydown.enter="$event.repeat && $event.preventDefault()" @click="nextStep">{{ t(cardTable?.playing ? 'tutorialSkip' : stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : tutorialStep.trade && !cardTable?.completed ? 'tutorialDemoDone' : 'tutorialDone') }}</button>
+          <button type="button" class="tutorial-exit" :aria-label="t('tutorialExit')" @click="endTutorial">{{ t('tutorialExitShort') }}</button>
         </nav>
         <section v-if="selectedEdge && !groupEditor" class="canvas-panel canvas-panel-compact edge-details"
           :class="{ 'loop-relations': loopId }" :aria-label="t('canvasRelationshipDetails')" :inert="toolsCovered" @keydown.esc.stop="closeEdge">

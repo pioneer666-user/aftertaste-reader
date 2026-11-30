@@ -63,7 +63,7 @@ try {
   await next();
   await settle();
   const prediction = await snap(), predictionViewport = await view();
-  assert.equal(prediction.count.trim(), '2 / 6');
+  assert.equal(prediction.count.trim(), '02 / 06');
   assert.ok(!prediction.nodes.includes('reject') && !prediction.nodes.includes('reserve'));
   await next();
   await settle();

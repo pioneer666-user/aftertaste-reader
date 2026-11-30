@@ -54,7 +54,7 @@ try {
   const button = name => nav.getByRole('button', { name, exact: true });
   const start = () => button('开始教程').click();
   const exit = () => button('退出教程').click();
-  const count = i => nav.getByText(i + ' / 4', { exact: true }).waitFor();
+  const count = i => nav.getByText(String(i).padStart(2, '0') + ' / 04', { exact: true }).waitFor();
   const phase = name => page.waitForFunction(name => [...document.querySelectorAll('.cards-layer')].some(el =>
     el.offsetWidth && el.dataset.demoPhase === name), name, { polling: 'raf' });
   const popup = graph.locator('.card-dialog'), confirm = () => popup.locator('.accept').click();
@@ -97,7 +97,7 @@ try {
           const label = await nav.evaluate(el => el.contains(document.activeElement) && document.activeElement.textContent);
           if (label) found.add(label);
         }
-        assert.deepEqual([...found].sort(), ['上一步','下一步','退出教程'].sort());
+        assert.deepEqual([...found].sort(), ['上一步','下一步','退出'].sort());
       }
       if (mode === 'manual') await confirm();
     } else {
@@ -209,7 +209,7 @@ try {
   await openReader(page, reader.url + '#aftertaste-loop/practice/receive');
   for (const fast of [false, true]) {
     const prior = await sounds();
-    await start(); await nav.getByText('1 / 1', { exact: true }).waitFor();
+    await start(); await nav.getByText('01 / 01', { exact: true }).waitFor();
     await deal(); await token('raw').click();
     await drag('raw','receive'); await confirm(); await hand('guide');
     assert.deepEqual(await graph.locator('.ground').evaluateAll(els => els.map(el => el.dataset.token)), ['receipt']);
@@ -257,9 +257,9 @@ try {
   await openReader(page, reader.url + '#aftertaste-loop/stock-checkout/start');
   await start(); await next.click(); await next.click(); await next.click();
   await hand('request-three'); await next.click(); await phase('result');
-  await hand('rejected-receipt'); await nav.getByText('5 / 6').waitFor(); await hand('request-two');
+  await hand('rejected-receipt'); await nav.getByText('05 / 06').waitFor(); await hand('request-two');
   await button('上一步').click(); await hand('request-three');
-  await next.click(); await next.click(); await nav.getByText('5 / 6').waitFor();
+  await next.click(); await next.click(); await nav.getByText('05 / 06').waitFor();
   await next.click(); await next.click(); await button('开始教程').waitFor();
   await hand('reserved-receipt');
   results.push('减少动态下拒绝回执落稳、下一轮换手、回退重试和末步快进');
