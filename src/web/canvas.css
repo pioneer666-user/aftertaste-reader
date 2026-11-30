@@ -761,6 +761,8 @@
 @media (max-width: 760px) { .loop-canvas-heading:has(.tutorial-controls) { flex-wrap: wrap; } }
 
 .canvas-workspace:has(.loop-canvas-heading .tutorial-controls) .cards-rope { top: 46px; }
+.loop-canvas-heading.heading-beside-rope { right: calc(var(--reader-edge) + 12px); }
+.heading-beside-rope .loop-overview-link { max-width: calc((100% - var(--cards-rope-width)) / 2 - 10px); }
 .canvas-detail-slot { display: contents; }
 .tutorial-footer {
   position: absolute; z-index: 6; inset: auto var(--reader-edge) 8px 0; pointer-events: none;

@@ -6,9 +6,10 @@
 .cards-layer [data-color="green"] { --card-color: #37805c; }
 .cards-layer [data-color="red"] { --card-color: #b65b55; }
 .cards-layer [data-color="yellow"] { --card-color: #aa7a20; }
+.canvas-workspace { --cards-rope-width: min(760px, max(56vw, 440px), calc(100% - 140px)); }
 .cards-rope {
   position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
-  width: min(760px, max(56vw, 440px), calc(100% - 140px)); height: 150px;
+  width: var(--cards-rope-width); height: 150px;
 }
 .cards-rope > svg, .hang-track { position: absolute; inset: 0 14px; }
 .cards-rope > svg { width: calc(100% - 28px); height: 100%; overflow: visible; fill: var(--accent); }

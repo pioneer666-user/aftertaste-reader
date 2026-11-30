@@ -1324,7 +1324,7 @@ onUnmounted(() => {
           <p v-if="routeProblem" role="alert">{{ problemText(language, routeProblem).message }} · {{ routeProblem.code }}</p>
           <p v-else-if="routeIssue || !route" role="status">{{ routeIssue || t('loading') }}</p>
         </section>
-        <div v-else :class="{ 'loop-canvas-heading': loop }">
+        <div v-else :class="{ 'loop-canvas-heading': loop, 'heading-beside-rope': tutorialStep && cardsOpen && loop?.cards }">
           <button v-if="loop" type="button" class="loop-overview-link" :title="loop.loop.title" :inert="toolsCovered"
             :aria-label="t('loopOpenOverview') + ' · ' + loop.loop.title" @click="panelOpen = true; clearDetail()">{{ loop.loop.title }}</button>
           <nav v-if="lesson && !tutorialStep" class="tutorial-controls" :inert="toolsCovered" :aria-label="lesson.title">
