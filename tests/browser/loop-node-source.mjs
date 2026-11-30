@@ -1,0 +1,260 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { chromium } from 'playwright';
+import { build, repository } from '../fixtures/dependency-canvas.mjs';
+import { openReader, startTestReader } from '../fixtures/reader-session.mjs';
+
+const input = process.env.AFTERTASTE_MARKED_PROJECT;
+assert.ok(input, 'Set AFTERTASTE_MARKED_PROJECT to the prepared D068 Marked trial project.');
+const root = path.join(repository, '.local', 'D070');
+await mkdir(root, { recursive: true });
+const run = await mkdtemp(path.join(root, 'marked-edge-'));
+const project = path.join(run, 'project');
+await cp(input, project, { recursive: true });
+const commit = 'b4eb83bbb48107720d95162ccecf829ba16be91e';
+const expected = [
+  { id: 'try-table', file: 'src/Lexer.ts', start: 212, end: 225 },
+  { id: 'column-check', file: 'src/Tokenizer.ts', start: 473, end: 499 },
+].map(step => ({ ...step, lines: execFileSync('git', ['-C', project, 'show', commit + ':' + step.file], { encoding: 'utf8' })
+  .split(/\r?\n/u).slice(step.start - 1, step.end) }));
+
+const reader = await startTestReader(project, 0);
+const report = { run, build, commit, checks: [] };
+let browser;
+try {
+  browser = await chromium.launch({ channel: 'msedge' });
+  report.browser = browser.version();
+  const page = await browser.newPage({ reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
+  page.setDefaultTimeout(8500);
+  const errors = [];
+  const writes = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    if (request.method() === 'PUT') writes.push(new URL(request.url()).pathname);
+  });
+  const url = reader.url + '/#aftertaste-loop/marked-gfm-table-width/try-table';
+  const graph = page.locator('.loop-canvas:visible');
+  const card = id => graph.locator('[data-step="' + id + '"]');
+  const panel = id => graph.locator('.loop-node-source[data-source-for="' + id + '"]');
+  const leader = id => graph.locator('[data-source-leader="' + id + '"]');
+  const toolbar = graph.locator('.loop-node-actions.selection-actions.selection-float');
+  const action = toolbar.getByRole('button', { name: '对照源码', exact: true });
+  const side = graph.locator('.loop-reader-toggle');
+  const viewport = graph.locator('.vue-flow__transformationpane');
+  const pane = graph.locator('.graph-area');
+  const center = async locator => {
+    const box = await locator.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  async function drag(start, dx, dy) {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + dx, start.y + dy, { steps: 8 });
+    await page.mouse.up();
+  }
+  async function movePanel(id, x, y) {
+    const box = await panel(id).boundingBox();
+    await drag({ x: box.x + 22, y: box.y + 13 }, x - box.x, y - box.y);
+    await panel(id).evaluate((el, expected) => new Promise((resolve, reject) => {
+      const deadline = performance.now() + 1000;
+      function check() {
+        const box = el.getBoundingClientRect();
+        if (Math.abs(box.x - expected.x) < 3 && Math.abs(box.y - expected.y) < 3) resolve();
+        else if (performance.now() > deadline) reject(new Error('Source window landed at ' + box.x + ', ' + box.y));
+        else requestAnimationFrame(check);
+      }
+      check();
+    }), { x, y });
+  }
+  async function verifySource(step) {
+    const window = panel(step.id);
+    await window.waitFor();
+    const title = await card(step.id).locator('span').innerText();
+    assert.equal(await window.locator('.loop-source-header strong').innerText(), title);
+    assert.match(await window.locator('.loop-source-header p').innerText(), new RegExp(step.file + '.*' + step.start + '–' + step.end));
+    assert.match(await window.locator('.canvas-hint').innerText(), new RegExp(commit));
+    const lines = await window.locator('.source-line').evaluateAll(items => items.map(item =>
+      [item.firstElementChild.textContent, item.children[1].textContent]));
+    assert.deepEqual(lines.map(([number]) => Number(number)), step.lines.map((_, i) => step.start + i));
+    assert.ok(lines.every(([, text], i) => text === step.lines[i]), 'All visible source lines match the fixed Git object');
+    await leader(step.id).locator('circle').last().waitFor({ state: 'attached' });
+  }
+  async function openByClick(step, x) {
+    const box = await card(step.id).boundingBox();
+    const point = { x: box.x + x, y: box.y + box.height / 2 };
+    const hit = await page.evaluate(({ x, y }) => {
+      const element = document.elementFromPoint(x, y);
+      return element?.closest('[data-step]')?.dataset.step ?? element?.closest('[data-source-for]')?.dataset.sourceFor ?? element?.className;
+    }, point);
+    assert.equal(hit, step.id, 'Click reaches the intended step: ' + JSON.stringify({ point, box, view: page.viewportSize() }));
+    await page.mouse.click(point.x, point.y);
+    await toolbar.waitFor();
+    const bounds = await toolbar.boundingBox();
+    assert.ok(Math.abs(bounds.x - point.x - 8) < 2 && Math.abs(bounds.y - point.y - 8) < 2,
+      'Toolbar anchors to actual click: ' + JSON.stringify({ point, bounds }));
+    assert.equal(await panel(step.id).count(), 0);
+    await action.click();
+    assert.equal(await action.getAttribute('aria-expanded'), 'true');
+    await verifySource(step);
+  }
+
+  for (const width of [1440, 960]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 780 });
+    await page.goto('about:blank');
+    await openReader(page, url);
+    await card('try-table').waitFor();
+    if (await side.getAttribute('aria-expanded') === 'true') await side.click();
+    const [lexer, tokenizer] = expected;
+    await openByClick(lexer, 24);
+    await openByClick(tokenizer, 118);
+    assert.match(await panel(tokenizer.id).locator('.source-line').nth(496 - tokenizer.start).innerText(), /496.*\.length/u);
+    const rect = await pane.boundingBox();
+    const height = (await panel(lexer.id).boundingBox()).height;
+    const y = Math.round(width === 960 ? rect.y + 44 : rect.y + rect.height - height - 124);
+    await movePanel(lexer.id, 55, y);
+    await movePanel(tokenizer.id, width === 1440 ? 501 : 485, y);
+    const first = await panel(lexer.id).boundingBox(), second = await panel(tokenizer.id).boundingBox();
+    assert.ok(first.x + first.width < second.x);
+    const canvasBefore = await viewport.getAttribute('style');
+    const code = panel(tokenizer.id).locator('.source-line').first().locator(':scope > span').last();
+    const line = await code.boundingBox();
+    await drag({ x: line.x + 2, y: line.y + line.height / 2 }, Math.min(65, line.width - 3), 0);
+    const selected = await page.evaluate(() => window.getSelection().toString());
+    assert.ok(selected.trim());
+    await page.keyboard.press('Control+c');
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), selected);
+    assert.equal(await viewport.getAttribute('style'), canvasBefore);
+    const resize = await center(panel(tokenizer.id).locator('.node-source-resize'));
+    assert.ok(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.node-source-resize') !== null, resize));
+    await drag(resize, -46, -36);
+    await panel(tokenizer.id).evaluate(el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const after = await panel(tokenizer.id).boundingBox();
+    assert.ok(after.width < second.width && after.height < second.height);
+    await page.mouse.click(width - 30, rect.y + 145);
+    await toolbar.waitFor({ state: 'detached' });
+    await panel(tokenizer.id).locator('.source-line').nth(496 - tokenizer.start).evaluate(line => {
+      line.closest('.source-scroll').scrollTop = line.offsetTop - line.closest('.source-scroll').offsetTop - 60;
+    });
+    await panel(tokenizer.id).locator('.source-keyword').first().waitFor();
+    assert.ok(await panel(tokenizer.id).locator('.source-keyword').first().evaluate(token =>
+      getComputedStyle(token).color !== getComputedStyle(token.closest('.source-pane')).color));
+    await page.screenshot({ path: path.join(run, 'pair-' + width + '.png') });
+    if (width === 1440) {
+      const crossing = await card(tokenizer.id).boundingBox();
+      const movedX = Math.floor(Math.min(width - first.width - 8, crossing.x + crossing.width + 100));
+      await movePanel(lexer.id, movedX, Math.round(crossing.y + crossing.height / 2 - 8));
+      await page.mouse.move(80, rect.y + 24);
+      const line = leader(lexer.id);
+      await graph.locator('.source-line-layer:not(.on-top) [data-source-leader="try-table"]').waitFor({ state: 'attached' });
+      const sameCurve = await line.locator('path').getAttribute('d');
+      assert.match(sameCurve, /^M [\d., -]+ C [\d., -]+$/u);
+      const atCrossing = () => line.locator('path').evaluate(path => {
+        const card = path.closest('.graph-area').querySelector('[data-step="column-check"]');
+        const bounds = card.getBoundingClientRect();
+        const matrix = path.getScreenCTM();
+        path.style.pointerEvents = 'stroke';
+        try {
+          for (let length = 0; length < path.getTotalLength(); length += .8) {
+            const p = path.getPointAtLength(length).matrixTransform(matrix);
+            if (p.x <= bounds.left + 24 || p.x >= bounds.right - 24 ||
+                p.y <= bounds.top + 8 || p.y >= bounds.bottom - 8) continue;
+            const stack = document.elementsFromPoint(p.x, p.y);
+            if (stack.includes(path) && stack.includes(card)) return stack.indexOf(path) < stack.indexOf(card) ? 'line' : 'card';
+          }
+          return 'no overlap';
+        } finally { path.style.removeProperty('pointer-events'); }
+      });
+      assert.equal(await atCrossing(), 'card');
+      await card(lexer.id).hover();
+      await graph.locator('.source-line-layer.on-top [data-source-leader="try-table"]').waitFor({ state: 'attached' });
+      assert.equal(await line.locator('path').getAttribute('d'), sameCurve);
+      assert.equal(await atCrossing(), 'line');
+      await movePanel(lexer.id, 55, y);
+      report.checks.push('引线使用同一条曲线，普通态经过节点下方，指向所属节点时升到前景');
+    }
+    await card(tokenizer.id).press('Enter');
+    await action.click();
+    assert.equal(await panel(tokenizer.id).count(), 0);
+    await panel(lexer.id).waitFor();
+    assert.equal(writes.length, 0);
+    const edge = graph.locator('.inspect-edge[data-edge="file:try-table→file:column-check"]');
+    await edge.press('Enter');
+    assert.equal(await edge.getAttribute('aria-pressed'), 'true');
+    await page.mouse.click(width - 85, rect.y + 115);
+    await toolbar.waitFor({ state: 'detached' });
+    assert.equal(await side.getAttribute('aria-expanded'), 'false');
+    const owned = await panel(lexer.id).boundingBox();
+    await card(lexer.id).press('Enter');
+    await toolbar.waitFor();
+    assert.ok(await action.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    await toolbar.waitFor({ state: 'detached' });
+    await panel(lexer.id).waitFor();
+    assert.equal((await panel(lexer.id).boundingBox()).x, owned.x);
+
+    await graph.getByRole('button', { name: '开始教程' }).click();
+    await graph.locator('.tutorial-card').waitFor();
+    assert.equal(await graph.locator('.loop-node-source').count(), 0);
+    await graph.getByRole('button', { name: '下一步' }).click();
+    const source = graph.locator('.tutorial-card').getByRole('button', { name: /对照源码/ });
+    await source.click();
+    await verifySource(tokenizer);
+    assert.equal(await side.getAttribute('aria-expanded'), 'false');
+    await graph.getByRole('button', { name: '上一步' }).click();
+    await panel(tokenizer.id).waitFor({ state: 'detached' });
+    assert.equal(writes.length, 0);
+    report.checks.push(width + 'px 双窗归属、选择、调尺寸、键盘浮栏、旁白取源与入步清理');
+  }
+  await page.goto('about:blank');
+  await openReader(page, url);
+  await card('try-table').waitFor();
+  if (await side.getAttribute('aria-expanded') === 'true') await side.click();
+  await openByClick(expected[0], 24);
+  const before = await panel('try-table').boundingBox();
+  const saved = page.waitForResponse(response => response.request().method() === 'PUT' && response.ok());
+  await drag(await center(card('try-table')), 65, -22);
+  await saved;
+  assert.ok((await panel('try-table').boundingBox()).x > before.x + 20, 'Window moved with the node');
+  assert.equal(await toolbar.count(), 0, 'Dragging does not activate the node toolbar');
+  assert.equal(writes.length, 1);
+  const panStart = await panel('try-table').boundingBox();
+  const panned = page.waitForResponse(response => response.request().method() === 'PUT' && response.ok());
+  const area = await pane.boundingBox();
+  await drag({ x: area.x + area.width - 62, y: area.y + 132 }, 35, 22);
+  await panned;
+  const panEnd = await panel('try-table').boundingBox();
+  assert.ok(panEnd.x > panStart.x + 20 && panEnd.y > panStart.y + 10, 'Window moved with the viewport');
+  const zoomed = page.waitForResponse(response => response.request().method() === 'PUT' && response.ok());
+  const lineStart = await leader('try-table').locator('path').getAttribute('d');
+  await graph.getByRole('button', { name: '放大画布' }).click();
+  await zoomed;
+  assert.notEqual(await leader('try-table').locator('path').getAttribute('d'), lineStart);
+  assert.equal(writes.length, 3);
+  await page.reload();
+  await card('try-table').waitFor();
+  assert.equal(await graph.locator('.loop-node-source, .node-source-leader').count(), 0);
+  report.checks.push('移动节点、平移和缩放跟随，各只保存一次既有布局，刷新收起窗与引线');
+
+  await page.setViewportSize({ width: 960, height: 275 });
+  await page.goto('about:blank');
+  await openReader(page, url);
+  await card('column-check').waitFor();
+  if (await side.getAttribute('aria-expanded') === 'true') await side.click();
+  await card('column-check').press('Enter');
+  assert.equal(await toolbar.count(), 0);
+  await card('column-check').locator('..').getByRole('button', { name: /对照源码/ }).press('Enter');
+  assert.equal(await side.getAttribute('aria-expanded'), 'true');
+  const sidebarSource = page.locator('.loop-source-panel:not(.loop-node-source):visible');
+  await sidebarSource.waitFor();
+  assert.match(await sidebarSource.locator('.source-line').nth(496 - expected[1].start).innerText(), /496.*\.length/u);
+  assert.equal(writes.length, 3);
+  report.checks.push('960 × 275 的短分屏由附注进入右栏，固定源码仍可读');
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await reader.server.close();
+  await writeFile(path.join(run, 'result.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify(report));
+}

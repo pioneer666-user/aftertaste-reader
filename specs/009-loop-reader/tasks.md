@@ -210,3 +210,17 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 - [x] T061 [US7] 在 `tests/browser/` 串行验证受影响路径与 SC-023，固定同版本的桌面试读入口和常速录屏。
 
 **Dependencies & Execution Order** 先固化 T057 的预期，复用 D055 和 D067 的交付，再完成 T058、T059，校读 T060 后验证 T061。
+
+## D070 · User Story 9（P1）
+
+**Independent Test** 按 SC-024 在 Marked 并排读词法器和列数判断行段，核归属、窗口操作与布局写入。
+
+- [x] T062 [US9] 在 `tests/browser/loop-node-source.mjs`、`tests/browser/loop-source-ranges.mjs` 固定双窗、固定行号与内存边界。
+- [x] T063 [US9] 在 `src/web/SelectionFloat.vue`、`src/web/BlockLocationControl.vue` 和 `src/web/DependencyCanvas.vue` 接通共用浮栏、锚点和键盘（FR-025）。
+- [x] T064 [US9] 在 `src/web/LoopNodeSource.vue`、`src/web/LoopSourceBody.vue`、`src/web/LoopReading.vue` 实现节点归属、窗位置、并排取源及右栏保底（FR-008、FR-025）。
+- [x] T065 [US9] 在 `src/web/DependencyCanvas.vue`、`src/web/canvas-overlays.ts` 和关联浏览器检查接通附注与旁白、避让及换步（FR-012、FR-021）。
+- [x] T066 [US9] 同步 `docs/usage/file-reader.md`、`specs/008-loop-authoring/contracts/tutorial.md` 并用固定构建验证 SC-024。
+- [x] T067 [US9] 在 `src/core/canvas-routing.ts`、`src/web/LoopNodeSource.vue`、`src/web/DependencyCanvas.vue` 共用曲线计算，按普通和高亮状态切层，并在 `tests/browser/loop-node-source.mjs` 核实际遮挡。
+- [x] T068 [US9] 在 `src/web/style.css` 共用源码主题颜色，由 `tests/browser/loop-source-ranges.mjs` 核多语言着色。
+
+**Dependencies & Execution Order** T062 给出检查预期，T063 和 T064 共用既有读源数据，完成后接通 T065。T066 验证真实入口。试读反馈增量由 T067、T068 补充曲线叠放和多语言着色验证。

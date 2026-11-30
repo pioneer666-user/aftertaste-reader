@@ -3,12 +3,12 @@ import { access, cp, mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { build, repository } from '../fixtures/dependency-canvas.mjs';
-import { addStockExplanation, advanceSource, command, createSourceProject, git, loopId, mixedInput, pureBody,
+import { addStockExplanation, advanceSource, checkoutLines, command, createSourceProject, git, loopId, mixedInput, pureBody,
   readerTarget, ruleBody, stock, stockLines, writeLoop } from '../fixtures/loop-source-ranges.mjs';
 import { openReader, startTestReader } from '../fixtures/reader-session.mjs';
 import { chooseLoop } from './loop-controls.mjs';
 
-const root = path.join(repository, '.local', 'D064');
+const root = path.join(repository, '.local', process.env.AFTERTASTE_TEST_TASK ?? 'D064');
 await mkdir(root, { recursive: true });
 const run = await mkdtemp(path.join(root, 'browser-'));
 const project = path.join(run, 'project');
@@ -30,9 +30,37 @@ for (const name of ['current', 'dependency-graph.json']) {
 }
 
 const mixedProject = path.join(run, 'mixed');
-const mixedSource = await createSourceProject(mixedProject);
+await createSourceProject(mixedProject);
+const longPath = 'inventory'.repeat(13) + '.mjs';
+await writeFile(path.join(mixedProject, longPath), checkoutLines.join('\n'));
+const syntaxFixtures = {
+  py: 'def greet():\n    return "hello"',
+  java: 'class Greeting {\n  public String greet() { return "hello"; }\n}',
+  c: 'int greet(void) {\n  return 1;\n}',
+  go: 'package greeting\nfunc greet() string { return "hello" }',
+  rb: 'def greet\n  return "hello"\nend',
+  rs: 'fn greet() -> &\'static str { "hello" }',
+  ts: 'export function greet(): string { return "hello"; }',
+};
+const syntaxFiles = Object.entries(syntaxFixtures).map(([ext, text]) => ({ id: 'source-' + ext, path: 'greeting.' + ext, text }));
+for (const file of syntaxFiles) await writeFile(path.join(mixedProject, file.path), file.text);
+git(mixedProject, 'add', '--', longPath, ...syntaxFiles.map(file => file.path));
+git(mixedProject, 'commit', '-m', 'add long-name and multilingual source fixtures');
+const { source: mixedSource } = JSON.parse(command('pin', '--project', mixedProject));
 await addStockExplanation(mixedSource);
-await writeLoop(mixedSource, run, mixedInput());
+const draft = mixedInput();
+draft.nodes.find(step => step.id === 'reserve').path = longPath;
+await writeLoop(mixedSource, run, draft);
+await writeLoop(mixedSource, run, {
+  format: 'aftertaste-loop-input/v1', title: '各语言的函数声明', goal: '对照各语言声明函数与返回值的语法。',
+  explanation: '各节点指向一份独立的语言示例，顺着路线逐个对读声明和返回值。',
+  entry: syntaxFiles[0].id, reading_order: syntaxFiles.map(file => file.id),
+  nodes: syntaxFiles.map(file => ({
+    id: file.id, path: file.path, lines: { start: 1, end: file.text.split('\n').length },
+    title: file.path, explanation: '查看这一份固定文件中的声明语法。',
+  })),
+  edges: syntaxFiles.slice(1).map((file, index) => ({ from: syntaxFiles[index].id, to: file.id, reason: '对照下一种写法。' })),
+}, 'syntax-colors');
 const cardDraft = path.join(run, 'direct-cards.json');
 await writeFile(cardDraft, JSON.stringify({
   format: 'aftertaste-loop-cards/v1',
@@ -56,10 +84,19 @@ try {
   };
   listen();
   const step = id => page.locator(`[data-reading-step="${id}"]`);
+  const card = id => page.locator('[data-step="' + id + '"]');
+  const sourceWindow = id => page.locator('.loop-node-source[data-source-for="' + id + '"]');
+  const openWindow = async id => {
+    await card(id).press('Enter');
+    await page.locator('.loop-node-actions button').press('Enter');
+    const window = sourceWindow(id);
+    await window.waitFor();
+    return window;
+  };
   const openSource = async id => {
     const trigger = step(id).locator('.loop-source-trigger');
     if (await trigger.getAttribute('aria-pressed') !== 'true') await trigger.click();
-    const panel = page.locator('.loop-source-panel:visible');
+    const panel = page.locator('.loop-source-panel:not(.loop-node-source):visible');
     await panel.waitFor();
     return panel;
   };
@@ -133,6 +170,26 @@ try {
   assert.match(await step('choice').locator('.loop-original').innerText(), new RegExp(pureBody));
   assert.equal(await step('choice').locator('.loop-source-trigger').count(), 0);
   await page.locator('.loop-reader-toggle').click();
+  const first = await openWindow('start');
+  const second = await openWindow('reject');
+  assert.match(await first.locator('.loop-source-header').innerText(), /checkout\.mjs.*3–4/us);
+  assert.match(await second.locator('.loop-source-header').innerText(), /checkout\.mjs.*4–4/us);
+  assert.equal(await first.locator('.source-line').count(), 2);
+  assert.equal(await second.locator('.source-line').count(), 1);
+  await card('choice').press('Enter');
+  assert.equal(await page.locator('.loop-node-actions').count(), 0);
+  await first.getByRole('button', { name: '关闭源码' }).press('Enter');
+  await second.getByRole('button', { name: '关闭源码' }).press('Enter');
+  const longSource = await openWindow('reserve');
+  assert.equal(await longSource.locator('.loop-source-header code').innerText(), longPath);
+  const closeLong = longSource.getByRole('button', { name: '关闭源码' });
+  assert.ok(await closeLong.evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  }));
+  await closeLong.click();
+  assert.equal(await longSource.count(), 0);
+  report.checks.push('同文件两个步骤独立，纯讲解无操作，长路径源码窗可关闭');
   await page.getByRole('button', { name: '闭环卡片', exact: true }).click();
   await page.getByRole('button', { name: '出卡 · 拒绝并保留原库存', exact: true }).click();
   await page.getByRole('button', { name: '取卡 · 库存未变化', exact: true }).waitFor();
@@ -148,16 +205,32 @@ try {
     await openReader(page, reader.url + readerTarget);
     await step('start').locator('.loop-step-explanation').waitFor();
     const missing = await openSource('start');
-    const alert = missing.getByRole('alert');
-    await alert.waitFor();
-    assert.match(await alert.innerText(), /OBJECT_UNAVAILABLE|GIT_READ_FAILED/u);
-    assert.match(await missing.innerText(), /checkout\.mjs[\s\S]*3–4/u);
-    assert.match(await missing.innerText(), new RegExp(mixedSource.commit));
+    const canvasSource = await openWindow('start');
+    for (const evidence of [missing, canvasSource]) {
+      const alert = evidence.getByRole('alert');
+      await alert.waitFor();
+      assert.match(await alert.innerText(), /OBJECT_UNAVAILABLE|GIT_READ_FAILED/u);
+      assert.match(await evidence.innerText(), /checkout\.mjs[\s\S]*3–4/u);
+      assert.match(await evidence.innerText(), new RegExp(mixedSource.commit));
+    }
     assert.match(await step('start').locator('.loop-step-explanation').innerText(), /还没有被修改/u);
     report.checks.push('固定 blob 缺失仍读步骤讲解，源码面板显示实际位置与错误');
   } finally {
     await rename(backup, object);
   }
+  await page.goto('about:blank');
+  await openReader(page, reader.url + '#aftertaste-loop/syntax-colors/source-py');
+  await card('source-py').waitFor();
+  await page.locator('.loop-reader-toggle').click();
+  for (const file of syntaxFiles) {
+    const evidence = await openWindow(file.id);
+    const token = evidence.locator('.source-keyword').first();
+    await token.waitFor();
+    assert.ok(await token.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el.closest('.source-pane')).color),
+      file.path + ' displays themed syntax ink');
+    await evidence.getByRole('button', { name: '关闭源码' }).press('Enter');
+  }
+  report.checks.push('Python、Java、C、Go、Ruby、Rust、TypeScript 的源码窗实测有主题语法颜色');
   assert.deepEqual(report.errors, []);
 } finally {
   await browser.close();

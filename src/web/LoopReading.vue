@@ -2,8 +2,9 @@
 import { computed, nextTick, onUnmounted, ref, watch, watchPostEffect } from 'vue';
 import { isLibrary } from '../core/dependency-graph.js';
 import type { ReadingLoop } from '../application/loops.js';
-import { problemText, translate } from './i18n.js';
+import { translate } from './i18n.js';
 import type { Language } from './i18n.js';
+import LoopSourceBody from './LoopSourceBody.vue';
 import BlockLocationControl from './BlockLocationControl.vue';
 import { useReadingSelection } from './reading-selection.js';
 import type { NoteQuote } from '../core/notes.js';
@@ -50,7 +51,6 @@ defineExpose({ showAnnotation, closeSource });
 const stepHeading = ref<HTMLElement>();
 const sourceTrigger = ref<HTMLButtonElement>();
 const sourcePanel = ref<HTMLElement>();
-const sourceCode = ref<HTMLElement>();
 const previewOpen = ref(false);
 const pinned = ref(false);
 const inlineSource = ref(false);
@@ -127,14 +127,6 @@ watch(() => props.panelOpen, open => {
   if (!open) previewOpen.value = false;
 });
 watch(() => props.active, active => { if (!active) closeSource(); }, { flush: 'sync' });
-watch(sourceKey, async (current, previous) => {
-  if (current === previous) return;
-  await nextTick();
-  if (sourceCode.value) {
-    sourceCode.value.scrollLeft = 0;
-    sourceCode.value.scrollTop = 0;
-  }
-});
 watchPostEffect(onCleanup => {
   if (!sourceVisible.value || !props.panelOpen) return;
   const place = () => {
@@ -234,14 +226,7 @@ onUnmounted(() => window.clearTimeout(closeTimer));
           <button type="button" :aria-label="t('loopCloseSource')" :title="t('loopCloseSource')" @click="closeSource(true)">×</button>
         </header>
         <p class="canvas-hint">{{ t('commit') }} <code>{{ loop.source_commit }}</code></p>
-        <div v-if="source?.status === 'available'" ref="sourceCode" class="source-scroll source-pane" tabindex="0" role="region" :aria-label="t('sourceScroll')">
-          <pre><code><span v-for="(line, index) in source.lines" :key="index" class="source-line"><span class="line-number" aria-hidden="true">{{ step.lines.start + index }}</span><span>{{ line }}</span>{{ '\n' }}</span></code></pre>
-        </div>
-        <div v-else-if="source?.status === 'unavailable'" role="alert" class="canvas-problem">
-          <strong>{{ t('unavailable') }}</strong>
-          <p>{{ problemText(language, source.error).message }} {{ problemText(language, source.error).nextStep }}</p>
-          <code>{{ source.error.code }} · {{ source.error.context.repositoryRoot }}</code>
-        </div>
+        <LoopSourceBody :key="sourceKey" :source="source" :path="step.path" :start="step.lines.start" :language="language" />
       </section>
     </Teleport>
     <h3 v-if="choices.length > 1">{{ t('loopConnections') }}</h3>

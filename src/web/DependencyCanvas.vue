@@ -24,6 +24,9 @@ import LoopTutorialCard from './LoopTutorialCard.vue';
 import LoopCards from './LoopCards.vue';
 import { cardSoundOn } from './loop-card-sounds.js';
 import LoopReading from './LoopReading.vue';
+import LoopNodeSource from './LoopNodeSource.vue';
+import SelectionFloat from './SelectionFloat.vue';
+import { nodeSourceFrame, watchCanvasGeometry } from './canvas-overlays.js';
 import { groupBounds, librarySize, maxZoom, minZoom, moveMembers, nodeSize, rearrange, reconcileLayout, renewedPaths, updateGroup } from '../core/canvas-layout.js';
 import type { CanvasGroup, CanvasLayout, Point } from '../core/canvas-layout.js';
 import { relationKey, switchVisibility } from '../core/switch-visibility.js';
@@ -68,7 +71,16 @@ function pointAtCard(event: PointerEvent) {
   if (event.pointerType === 'touch') return;
   hoverNode.value = cardId(event.target);
 }
+function sourceOverlay(target: EventTarget | null) {
+  return target instanceof Element && target.closest('.loop-node-actions, .loop-node-source');
+}
+function canvasWheel(event: WheelEvent) {
+  if (!sourceOverlay(event.target)) cancelCamera();
+}
 function beginPointer(event: PointerEvent) {
+  draggedSourceClick = '';
+  if (sourceOverlay(event.target)) return;
+  cancelCamera();
   if (event.pointerType === 'touch') { hoverNode.value = ''; focusNode.value = ''; }
   if (!(event.target instanceof Element && event.target.closest('.loop-annotation, .loop-step-preview, .tutorial-card, .card-dispenser'))) startSelection(event);
 }
@@ -220,6 +232,7 @@ const tutorialFocus = computed(() => {
 });
 const tutorialPreview = computed(() => copyIndex.value === stepIndex.value ? tutorialCopy.value?.preview ?? '' : '');
 const tutorialSource = computed(() => {
+  if (copyIndex.value !== stepIndex.value) return;
   const step = tutorialCopy.value;
   const id = step?.preview ?? (step && 'node' in step.focus ? step.focus.node : undefined);
   return loop.value?.loop.nodes.find(n => n.id === id && n.lines);
@@ -257,11 +270,23 @@ function setNote(id: string, open: boolean) {
   noteChoices.value.set(id, open);
   raisedNote.value = open ? id : '';
 }
-function selectCard(id: string, annotated: boolean) {
+function selectCard(id: string, annotated: boolean, event: MouseEvent) {
+  if (event.detail && draggedSourceClick === id) return;
   if (annotated) setNote(id, true);
   selectDetail(id);
+  sourceActions.value = undefined;
+  if (!desktopSource.value || !nodeSources.value.has(id) || cardsBusy.value || props.toolsCovered) return;
+  const trigger = event.currentTarget as HTMLButtonElement;
+  const bounds = trigger.getBoundingClientRect();
+  sourceActions.value = { id, trigger, anchor: event.detail ? { x: event.clientX, y: event.clientY } :
+    { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } };
+  if (!event.detail) nextTick(() => nodeSourceAction.value?.focus({ preventScroll: true }));
 }
 async function readAnnotation(id: string, source: boolean) {
+  if (source && desktopSource.value) {
+    openNodeSource(id, document.activeElement);
+    return;
+  }
   const generation = navigationGeneration;
   selectDetail(id);
   panelOpen.value = true;
@@ -349,6 +374,72 @@ function revealStep(id: string) {
   }
 }
 const visibleKeys = computed(() => new Set([...nodes.value.map(node => node.key), ...visibleLegends.value.map(legend => legendKey(legend.id))]));
+const desktopSource = ref(false);
+watchPostEffect(cleanup => {
+  const area = graphArea.value;
+  const workspace = area?.closest('.canvas-workspace');
+  const clearance = tutorialStep.value ? tutorialClearance.value : 0;
+  if (!loopRoute || !props.active || !area || !workspace || paneSize.value.width <= 760) {
+    desktopSource.value = false;
+    return;
+  }
+  const geometry = watchCanvasGeometry(area, workspace, area, '.canvas-dock, .canvas-inspector',
+    () => { desktopSource.value = !!nodeSourceFrame(area, clearance); });
+  cleanup(geometry.stop);
+});
+const nodeSources = computed(() => new Map(loop.value?.sources
+  .filter(source => source.status !== 'not-applicable').map(source => [source.node_id, source])));
+const sourceActions = shallowRef<{ id: string; trigger: HTMLButtonElement; anchor: Point }>();
+const nodeSourceAction = ref<HTMLButtonElement>();
+const openSources = shallowRef(new Map<string, Element | null>());
+const frontSource = ref('');
+const sourceLineBack = ref<SVGSVGElement>();
+const sourceLineFront = ref<SVGSVGElement>();
+const sourcePanels = new Map<string, InstanceType<typeof LoopNodeSource>>();
+let draggedSourceClick = '';
+const sourceElements = computed(() => {
+  const steps = new Map(loop.value?.loop.nodes.filter(step => visibleKeys.value.has(step.id)).map(step => [step.id, step]));
+  return [...openSources.value.keys()].flatMap(id => {
+    const step = steps.get(id), source = nodeSources.value.get(id);
+    return step?.lines && source ? [{ step, source }] : [];
+  });
+});
+const nodeSourceId = (id: string) => flowId + '-source-' + id;
+
+function hideSourceActions(restoreFocus = false) {
+  if (restoreFocus) sourceActions.value?.trigger.focus({ preventScroll: true });
+  sourceActions.value = undefined;
+}
+function clearNodeSources() {
+  hideSourceActions();
+  openSources.value = new Map();
+  frontSource.value = '';
+}
+function openNodeSource(id: string, trigger: Element | null, focus = true) {
+  if (!visibleKeys.value.has(id) || !nodeSources.value.has(id)) return;
+  if (!openSources.value.has(id) || focus) openSources.value = new Map(openSources.value).set(id, trigger);
+  frontSource.value = id;
+  if (focus) nextTick(() => sourcePanels.get(id)?.focusClose());
+}
+function closeNodeSource(id: string, restoreFocus = true) {
+  const trigger = openSources.value.get(id);
+  const remaining = new Map(openSources.value);
+  remaining.delete(id);
+  openSources.value = remaining;
+  if (frontSource.value === id) frontSource.value = '';
+  if (!restoreFocus) return;
+  const target = sourceActions.value?.id === id ? nodeSourceAction.value : trigger;
+  if (target instanceof HTMLElement && target.getClientRects().length) target.focus({ preventScroll: true });
+  else graphArea.value?.querySelector<HTMLElement>('[data-step="' + CSS.escape(id) + '"]')?.focus({ preventScroll: true });
+}
+function toggleNodeSource(id: string) {
+  if (openSources.value.has(id)) closeNodeSource(id, false);
+  else openNodeSource(id, nodeSourceAction.value ?? null, false);
+}
+watch([selected, visibleKeys, idle, desktopSource, () => props.toolsCovered, cardsBusy], ([id, shown, still, desktop, covered, busy]) => {
+  if (!desktop || !still || covered || busy || sourceActions.value?.id !== id || !shown.has(id)) hideSourceActions();
+  for (const owner of openSources.value.keys()) if (!shown.has(owner) || !desktop) closeNodeSource(owner, false);
+});
 const { owner: previewStep, leaving: previewLeaving, ...preview } = useStepPreview(
   () => !!loopRoute && props.active && !cardsBusy.value && !props.toolsCovered && !groupEditor.value && !loading.value && !box.value,
   id => !!id && visibleKeys.value.has(id),
@@ -646,6 +737,7 @@ async function load(mode: 'normal' | 'refresh' | 'discard' = 'normal') {
     clearSelection();
   }
   endTutorial();
+  clearNodeSources();
   const carry = dirty.value && mode === 'refresh' ? saveDraft : undefined;
   const beforeRevision = revision;
   loading.value = true;
@@ -737,6 +829,7 @@ function goToStep(index: number) {
   emit('readingChoice');
   finishTutorialGestures();
   readingPanel.value?.closeSource();
+  clearNodeSources();
   panelOpen.value = false;
   selected.value = '';
   stepIndex.value = index;
@@ -953,6 +1046,7 @@ function closeGroupEditor() {
 }
 
 function clearDetail() {
+  hideSourceActions();
   selected.value = '';
   if (loopRoute && inspector.value) inspector.value.scrollTop = 0;
   selectedEdgeId.value = '';
@@ -1063,6 +1157,7 @@ function selectionKeys(event: KeyboardEvent) {
 watch(() => props.active, active => {
   if (active) return;
   endTutorial();
+  clearNodeSources();
   rearrangeDialog.value?.close();
   interruptDrag();
   ctrlHeld.value = false;
@@ -1088,7 +1183,12 @@ function trackControl(event: KeyboardEvent) {
       if (helpOpen) event.preventDefault();
     }
   }
-  if (event.type === 'keydown' && !event.defaultPrevented) preview.escape(event, graphArea.value);
+  if (event.type === 'keydown' && !event.defaultPrevented) {
+    if (event.key === 'Escape' && sourceActions.value) {
+      event.preventDefault();
+      hideSourceActions(document.activeElement === nodeSourceAction.value);
+    } else preview.escape(event, graphArea.value);
+  }
   if (event.key !== 'Control') return;
   const editing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
   ctrlHeld.value = event.type === 'keydown' && !editing;
@@ -1131,6 +1231,8 @@ watchPostEffect(onCleanup => {
 
 function startDrag({ node }: NodeDragEvent) {
   if (!editable.value || !layout.value) return;
+  draggedSourceClick = node.data.key;
+  hideSourceActions();
   draggedNodeId = node.id;
   dragDuringTutorial = !!tutorialStep.value;
   dragging.value = true;
@@ -1315,7 +1417,7 @@ onUnmounted(() => {
         :data-tool="effectiveTool" tabindex="0" @keydown="selectionKeys"
         @pointerover="pointAtCard($event); loopId && preview.point($event)" @pointerout="loopId && preview.point($event)" @pointerleave="hoverNode = ''"
         @focusin="focusCard($event); loopId && preview.focus($event)" @focusout="focusNode = ''; loopId && preview.blur($event)"
-        @wheel.capture="cancelCamera" @pointerdown.capture="cancelCamera(); beginPointer($event)" @pointermove="moveSelection" @pointerup="finishSelection"
+        @wheel.capture="canvasWheel" @pointerdown.capture="beginPointer" @pointermove="moveSelection" @pointerup="finishSelection"
         @pointercancel="cancelPointer($event); interruptDrag()" @lostpointercapture="cancelPointer">
         <section v-if="routeChoice" class="route-actions" :inert="toolsCovered" :aria-label="t('loopCatalog')">
           <strong>{{ route?.title ?? routeChoice.title }}</strong>
@@ -1354,13 +1456,15 @@ onUnmounted(() => {
         </div>
         <DependencyDots ref="dots" :active="active && hasNodes" :quiet="!idle || !!box"
           :viewport="viewport" :groups="dotGroups" />
+        <svg v-if="sourceElements.length" ref="sourceLineBack" class="source-line-layer" aria-hidden="true"></svg>
         <VueFlow v-if="reading" v-show="hasNodes" :id="flowId" :min-zoom="minZoom" :max-zoom="maxZoom" :nodes-connectable="false" :nodes-draggable="editable"
           :pan-activation-key-code="fixedTool === 'select' && editable ? 'Control' : null"
           :elements-selectable="false" :delete-key-code="null" :selection-key-code="null" :multi-selection-key-code="null"
           :disable-keyboard-a11y="true" :pan-on-drag="editable" :zoom-on-scroll="editable && !box" :zoom-on-pinch="editable && !box"
           :zoom-on-double-click="false" :prevent-scrolling="editable"
           @init="init" @node-drag-start="startDrag" @node-drag="previewDrag" @node-drag-stop="endDrag"
-          @move-start="moveGeneration = navigationGeneration; moving = !paneDragging; cancelCamera()" @move-end="moved" @pane-click="selectedEdge ? closeEdge() : clearDetail()">
+          @move-start="moveGeneration = navigationGeneration; moving = !paneDragging; cancelCamera()" @move-end="moved"
+          @pane-click="hideSourceActions(); selectedEdge ? closeEdge() : clearDetail()">
           <template #node-canvasFile="{ data }">
             <Handle id="in" type="target" :position="Position.Left" />
             <Handle id="self" class="self-handle" type="target" :position="Position.Top" />
@@ -1369,7 +1473,7 @@ onUnmounted(() => {
               :aria-pressed="selected === data.key" :data-box-selected="picked.has(data.key) || undefined" @click="selectDetail(data.key)" />
             <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)), 'tutorial-emerge': emergingNodes.has(data.key),
               'trade-eligible': cardTable?.matches.has(data.key) || cardTable?.guideNode === data.key, 'trade-hover': cardTable?.hovered === data.key }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
-              :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation)">
+              :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation, $event)">
               <small class="loop-node-number">{{ String(data.order + 1).padStart(2, '0') }}<template v-if="data.entry"> · {{ t('loopEntry') }}</template></small>
               <span>{{ data.label }}</span>
             </button>
@@ -1432,6 +1536,28 @@ onUnmounted(() => {
             :lit="litNode === edge.source || litNode === edge.target" :active="selectedEdgeId === edge.id"
             @keydown.esc.stop="selectedEdge && closeEdge()" @keyboard-focus="focusedEdgeId = $event ? edge.id : ''" @inspect="selectEdge(edge.id)" /></template>
         </VueFlow>
+        <svg v-if="sourceElements.length" ref="sourceLineFront" class="source-line-layer on-top" aria-hidden="true"></svg>
+        <SelectionFloat v-if="sourceActions" :anchor="sourceActions.anchor" top-layer class="loop-node-actions"
+          role="group" :aria-label="t('loopNodeActions')" @pointerdown.stop @mousedown.stop @click.stop @dblclick.stop @wheel.stop
+          @keydown.esc.stop.prevent="hideSourceActions(true)">
+          <button ref="nodeSourceAction" type="button" class="selection-float-action"
+            :aria-label="t('loopCompareSource')" :aria-expanded="openSources.has(sourceActions.id)"
+            :aria-controls="openSources.has(sourceActions.id) ? nodeSourceId(sourceActions.id) : undefined" @click="toggleNodeSource(sourceActions.id)">
+            <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="5.5,4.5 2,8 5.5,11.5" /><polyline points="10.5,4.5 14,8 10.5,11.5" />
+            </svg>
+            <span class="selection-label" aria-hidden="true">{{ t('loopCompareSource') }}</span>
+          </button>
+        </SelectionFloat>
+        <div v-if="loop && sourceElements.length" class="node-source-layer" :inert="toolsCovered || cardsBusy">
+          <LoopNodeSource v-for="{ step, source } in sourceElements" :key="step.id"
+            :ref="panel => { if (panel) sourcePanels.set(step.id, panel as InstanceType<typeof LoopNodeSource>); else sourcePanels.delete(step.id) }"
+            :id="nodeSourceId(step.id)" :step="step" :source="source" :commit="loop.loop.source_commit" :language="language"
+            :zoom="viewport.zoom" :clearance="tutorialStep ? tutorialClearance : 0" :raised="frontSource === step.id"
+            :leader-back="sourceLineBack" :leader-front="sourceLineFront"
+            :highlighted="litNode === nodeId(step.id) || (selected === step.id && !selectedEdgeId)"
+            @close="closeNodeSource(step.id)" @raise="frontSource = step.id" />
+        </div>
         <LoopTutorialCard v-if="tutorialStep && tutorialCopy && graphArea && !toolsCovered" :key="tutorialFocus"
           :step="tutorialCopy" :number="copyIndex + 1" :area="graphArea" :dragging="dragging" :language="language"
           :source="tutorialSource" @source="readAnnotation($event, true)" />

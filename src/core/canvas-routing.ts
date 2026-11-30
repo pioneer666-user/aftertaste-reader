@@ -9,6 +9,14 @@ const horizontal = (side: Side) => side === 'left' || side === 'right';
 const along = (a: Point, direction: Point, length: number) => ({ x: a.x + direction.x * length, y: a.y + direction.y * length });
 const xy = (p: Point) => p.x + ',' + p.y;
 
+export function canvasCurve(start: Port, end: Port): string {
+  const { point: p } = start, { point: q } = end;
+  const gap = Math.abs(start.normal.x ? p.x - q.x : p.y - q.y);
+  const reach = Math.min(gap * .48, 120);
+  const c = along(p, start.normal, reach), d = along(q, end.normal, reach);
+  return `M ${xy(p)} C ${xy(c)} ${xy(d)} ${xy(q)}`;
+}
+
 function facing(a: CardBounds, b: CardBounds): [Side, Side] {
   const dx = b.x + b.width / 2 - a.x - a.width / 2;
   const dy = b.y + b.height / 2 - a.y - a.height / 2;
@@ -78,10 +86,7 @@ export function canvasRoutes(cards: Map<string, CardBounds>, links: readonly Lin
       const into = along(q, n, 6 + Math.max(0, -offset));
       paths.set(link.id, `M ${xy(p)} L ${xy(out)} C ${xy(along(out, n, 28))} ${xy(along(into, n, 28))} ${xy(into)} L ${xy(q)}`);
     } else {
-      const gap = Math.abs(start.normal.x ? p.x - q.x : p.y - q.y);
-      const reach = Math.min(gap * .48, 120);
-      const c = along(p, start.normal, reach), d = along(q, end.normal, reach);
-      paths.set(link.id, 'M ' + xy(p) + ' C ' + xy(c) + ' ' + xy(d) + ' ' + xy(q));
+      paths.set(link.id, canvasCurve(start, end));
     }
   }
   return paths;
