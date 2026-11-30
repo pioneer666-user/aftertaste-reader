@@ -766,7 +766,7 @@
 .canvas-detail-slot { display: contents; }
 .tutorial-footer {
   position: absolute; z-index: 6; inset: auto var(--reader-edge) 8px 0; pointer-events: none;
-  display: grid; justify-items: center; align-items: end; gap: 12px;
+  display: grid; justify-items: center; align-items: end; gap: 12px; container-type: inline-size;
   grid-template-rows: auto minmax(clamp(72px, 12vh, 120px), auto);
 }
 .tutorial-footer > .loop-relations {
@@ -775,7 +775,7 @@
 }
 .tutorial-footer > .loop-relations:not(.edge-details) { flex-direction: row; }
 .tutorial-bottom {
-  margin: 0; width: max-content; max-width: calc(100% - 24px); justify-content: center;
+  margin: 0; width: max-content; max-width: calc(100% - 24px); justify-content: center; flex-wrap: nowrap;
   padding: 7px 9px 7px 16px; gap: 6px 12px; border-radius: 999px;
   background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(12px);
   border: 1px solid color-mix(in srgb, var(--action) 16%, transparent);
@@ -790,7 +790,7 @@
 .tutorial-dots .past { background: color-mix(in srgb, var(--action) 52%, var(--paper)); }
 .tutorial-dots .current { width: 20px; background: var(--action); }
 .tutorial-bottom .tutorial-step-title {
-  box-sizing: content-box; min-width: min(124px, 25%); max-width: 40%; padding-inline: 12px;
+  box-sizing: content-box; min-width: 124px; max-width: 40%; padding-inline: 12px;
   border-inline: 1px solid color-mix(in srgb, var(--text) 12%, transparent); font-size: 13px; font-weight: 500; line-height: 18px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -804,6 +804,14 @@
 .tutorial-bottom .tutorial-primary:enabled:hover { background: var(--action-hover); }
 .tutorial-bottom .tutorial-primary.skipping::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--on-action); }
 .tutorial-bottom .tutorial-exit { padding-inline: 10px; color: var(--muted); }
+@container (max-width: 590px) {
+  .tutorial-bottom { column-gap: 6px; }
+  .tutorial-bottom .tutorial-step-title { min-width: 0; }
+}
+@container (max-width: 430px) {
+  .tutorial-bottom { flex-wrap: wrap; padding: 6px 10px; border-radius: var(--corner-panel); }
+  .tutorial-bottom .tutorial-step-title { flex: 1 0 44%; max-width: none; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .tutorial-dots i { transition: width 280ms cubic-bezier(.22, 1, .36, 1), background-color 240ms ease-out; }
   .tutorial-bottom button { transition: background-color 180ms ease-out, color 180ms ease-out, transform 180ms cubic-bezier(.34, 1.24, .64, 1); }
