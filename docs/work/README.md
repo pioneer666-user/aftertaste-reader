@@ -82,5 +82,6 @@
 | D070 | [从鼠标旁的工具栏打开节点源码，在图上并排对读](2026/11/D070-loop-node-source/task.md) |
 | D071 | [让读者选择这一次闭环要讲多深](2026/11/D071-loop-depth/task.md) |
 | D072 | [让节点源码窗留在画布上的原位置](2026/11/D072-loop-source-canvas-position/task.md) |
+| D073 | [准备 alpha.3 本地发布候选，更新中英文首页](2026/11/D073-alpha3-release-candidate/task.md) |
 
 早期产品设计 AR1 的外层原话入口见根 README；本次归档仅处理本仓 D001—D006，外层资料仍按其原入口读取。
