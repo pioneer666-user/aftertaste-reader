@@ -47,3 +47,14 @@ create-loop 的 nodes[i].annotation 接受可选非空 Markdown 字符串。read
 - `write-loop-cards --project <绝对路径> --id <闭环ID> --input <UTF-8 JSON 绝对路径>` 校验并整批保存 [卡片文件](../data-model.md#card-authoring)。已有闭环才可使用；同 ID 追加或修订卡片时仍提交全批。
 - `read-loop-cards --project <绝对路径> --id <闭环ID>` 读回。两条命令成功均返回 `result`，含 `id`、`path`、`source_commit` 与 `cards`。无卡时 `cards: null`，继续用 `read-loop` 查步骤和固定源码。
 - 草稿错误返回 `LOOP_CARDS_INPUT_INVALID`，成品错误返回 `LOOP_CARDS_INVALID`，上下文含路径、字段、原因。写入使用资料路径 `staging: "file"`，失败保留当前成果。
+
+## D068 · 教程制作和读回
+
+```text
+write-loop-tutorial --project <绝对路径> --id <闭环ID> --input <仓外草稿绝对路径>
+read-loop-tutorial --project <绝对路径> --id <闭环ID>
+```
+
+草稿为完整 UTF-8 [教程 JSON](tutorial.md)。已有闭环才可制作。工具按当前图、可见边和需要时的同图卡包校验全稿。使用 `staging: "file"` 先检查 Git 可见性。成功创建或整份替换 `current/tutorial.json`，两条命令返回 `{ok:true,result:{id,path,source_commit,tutorial}}`。有教程时 `tutorial` 是可再次提交的原稿对象，保留省略项；未制作时读命令返回 `tutorial: null`。读命令只读。
+
+坏 JSON 或无效教程报告 `LOOP_TUTORIAL_INVALID`，包含文件、步骤字段、相关 ID 和原因。提交坏稿退出 2，读到无效成品退出 1。坏输入编码或读取失败沿用 `LOOP_INPUT_READ_FAILED`；路径与替换失败沿用附属资料的安全诊断。用卡教程遇到无效的同图卡包时返回卡包的诊断。失败保全旧文件。整批读回后使用现有画布起读入口并点「开始教程」。

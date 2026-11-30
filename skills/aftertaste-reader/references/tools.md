@@ -119,6 +119,7 @@ const { file } = runSourceCli(['read', ...sourceArgs, '--path', sourcePath], max
 | validate-graph | `validate-graph` + sourceArgs。缺图报错，校验读取无写入 |
 | write-loop-cards | `write-loop-cards --project projectRoot --id 闭环ID --input 仓外JSON绝对路径`，整批校验后创建或修订当前卡片。 |
 | read-loop-cards | `read-loop-cards --project projectRoot --id 闭环ID`，返回 `result.id/path/source_commit/cards`；未制作时 `cards` 为 null。 |
+| write-loop-tutorial / read-loop-tutorial | 按[教程制作与读回](#loop-tutorial)校验整篇、保存或读取可再次提交的原稿。 |
 | open-reader / stop-reader | 按下文[启动与交付](#reader-launch)打开或停止独立的本机服务。 |
 | serve | `serve --project projectRoot`，可加 `--port 端口`。用户也可在自己的终端前台启动，打开 stdout 的私密 `url`，Ctrl+C 关闭。 |
 
@@ -280,3 +281,30 @@ const result = receive('revise-step', process.execPath, [cli, 'revise-step',
 ```
 
 可用颜色为 `theme`、`green`、`red`、`yellow`。修订已有卡集时也传完整对象。源码对照仍用 `read-loop` 的固定提交，卡片只保存 AI 编写的教学材料。
+
+<a id="loop-tutorial"></a>
+
+## 闭环教程制作与读回
+
+```text
+write-loop-tutorial --project <项目绝对路径> --id <闭环ID> --input <仓外草稿绝对路径>
+read-loop-tutorial --project <项目绝对路径> --id <闭环ID>
+```
+
+提交整份 UTF-8 JSON。用图上实际节点替换示例中的 `check`，按[编排方法](tutorial.md)填写有阅读目的的步骤。最小的无卡稿可以这样写。
+
+```json
+{
+  "format": "aftertaste-loop-tutorial/v1",
+  "title": "数量怎样通过检查",
+  "steps": [
+    {"id": "check-quantity", "title": "从请求数量开始", "focus": {"node": "check"}}
+  ]
+}
+```
+
+- `format`、单行 `title` 和有序非空的 `steps` 必填。每步必填稳定、唯一的 `id`、单行 `title` 和 `focus`。步骤 ID 最长 64 个字符，由小写字母和数字组成，段间可用单个连字符。焦点二选一写 `{"node":"节点ID"}` 或 `{"legend":"图例ID"}`，库图例须在图上有用法。
+- 可选 `text` 为 Markdown 短讲解，`preview` 为可见节点 ID。可选 `open_switches` 列全部要展开的开关 ID，省略沿用上一步，起步默认全收起。可选 `highlight` 如 `[{"from":"entry","to":"check"}]`，只列本步要强调的真实可见有向边。回顾可直接在下一步切换焦点。
+- 有卡时，`hand` 可指定完整入口卡 ID 数组，`[]` 表示空手，省略则沿用推导结果。可写 `trade: {"id":"交易ID"}` 给操作提示，或加 `"mode":"compare"` 入步打开有输入的交易对照。对照步省略 `preview`。纯出卡使用默认 `guide`，按该节点侧钮的实际派发范围讲解。省略 `hand` 和 `trade` 的整篇教程可独立使用。
+
+两条命令成功都返回 `result.id`、`path`、`source_commit` 和 `tutorial`。读回的 `tutorial` 是可直接再次提交的原稿，唯独未制作时它为 `null`。坏稿或失效引用以 stderr 的 `error.context` 定位文件、`field`、`stepId` 和 `reason`，例如 `$.steps[2].highlight[0]` 找不到所列方向的边。用了无效卡包时先查卡片文件的诊断。路径或替换冲突时核对当前资料，再决定是否重试。失败保留原稿。

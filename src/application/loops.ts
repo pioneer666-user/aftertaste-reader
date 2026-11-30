@@ -9,12 +9,15 @@ import { checkedFixedSource, FixedSourceService, SourceError, validateProjectRoo
 import type { ErrorContext, FixedSource } from './fixed-source.js';
 import { loopCardsPath, parseLoopCards } from '../core/loop-cards.js';
 import type { LoopCards } from '../core/loop-cards.js';
+import { loopTutorialPath, resolveTutorial, tutorialUsesCards } from '../core/loop-tutorial.js';
 
 export interface LoopStore {
   create(projectRoot: string, id: string, raw: string): Promise<void>;
   read(projectRoot: string, id: string): Promise<{ raw: string; projectRoot: string }>;
   readCards(projectRoot: string, id: string): Promise<string | undefined>;
   writeCards(projectRoot: string, id: string, raw: string): Promise<void>;
+  readTutorial(projectRoot: string, id: string): Promise<unknown>;
+  writeTutorial(projectRoot: string, id: string, raw: string): Promise<void>;
 }
 
 type SourceIssue = Pick<SourceError, 'code' | 'message' | 'nextStep' | 'context'>;
@@ -159,6 +162,20 @@ export class LoopService {
       await this.store.writeCards(saved.projectRoot, id, JSON.stringify(candidate, null, 2) + '\n');
     }
     return { id, path: loopCardsPath(id), source_commit: loop.source_commit, cards: await this.cardData(saved.projectRoot, loop) };
+  }
+
+  async tutorial(projectRoot: string, id: string, input?: { value: unknown; path: string }) {
+    checkLoopId(id);
+    const saved = await this.store.read(projectRoot, id);
+    const loop = parseSavedLoop(saved.raw, id);
+    const path = loopTutorialPath(id);
+    const value = input ? input.value : await this.store.readTutorial(saved.projectRoot, id);
+    if (input || value !== undefined) {
+      const cards = tutorialUsesCards(value) ? await this.cardData(saved.projectRoot, loop) : null;
+      resolveTutorial(value, loop, input?.path ?? path, cards ?? undefined);
+      if (input) await this.store.writeTutorial(saved.projectRoot, id, JSON.stringify(value, null, 2) + '\n');
+    }
+    return { id, path, source_commit: loop.source_commit, tutorial: value ?? null };
   }
 
   async readSources(projectRoot: string, loop: SavedLoop, verifyStep?: string): Promise<ReadingLoop> {

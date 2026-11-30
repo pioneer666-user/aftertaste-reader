@@ -14,7 +14,8 @@ import { replaceCurrent } from './replace-current.js';
 const directory = ['docs', 'aftertaste', 'loops'];
 const artifact = 'loop.json';
 
-export async function readLoopInput(inputPath: string, cards = false): Promise<unknown> {
+export async function readLoopInput(inputPath: string,
+  invalidCode: 'LOOP_INPUT_INVALID' | 'LOOP_CARDS_INPUT_INVALID' | 'LOOP_TUTORIAL_INVALID' = 'LOOP_INPUT_INVALID'): Promise<unknown> {
   if (!path.isAbsolute(inputPath) || !inputPath.isWellFormed() || /[\x00-\x1f\x7f]/u.test(inputPath) ||
       (process.platform === 'win32' && path.parse(inputPath).root.length <= 1)) {
     throw new SourceError('INVALID_ARGUMENT', '闭环输入须为完整绝对路径。', '指定已准备的 UTF-8 JSON 输入文件。');
@@ -27,8 +28,10 @@ export async function readLoopInput(inputPath: string, cards = false): Promise<u
     });
   }
   try { return JSON.parse(raw); }
-  catch { throw new LoopError(cards ? 'LOOP_CARDS_INPUT_INVALID' : 'LOOP_INPUT_INVALID', '闭环输入不是合法 JSON。',
-    '检查并修正输入文件。', { inputPath, field: '$', reason: 'JSON' }); }
+  catch { throw new LoopError(invalidCode, '闭环输入不是合法 JSON。',
+    '检查并修正输入文件。', { inputPath, field: '$', reason: 'JSON',
+      ...(invalidCode === 'LOOP_TUTORIAL_INVALID' && { path: inputPath }),
+    }); }
 }
 
 function checkedPath(projectRoot: string, id: string) {
@@ -181,8 +184,17 @@ export class LoopFileStore implements LoopStore {
       { path: loopCardsPath(id), field: '$', reason: 'UTF8' }); }
   }
 
-  async writeCards(projectRoot: string, id: string, raw: string) {
-    const previous = await this.companionBytes(projectRoot, id, 'cards.json');
-    await replaceCurrent(projectRoot, loopCardsPath(id), previous ? createHash('sha256').update(previous).digest('hex') : null, raw);
+  private async writeCompanion(projectRoot: string, id: string, file: 'cards.json' | 'tutorial.json', raw: string) {
+    const previous = await this.companionBytes(projectRoot, id, file);
+    const target = file === 'cards.json' ? loopCardsPath(id) : loopTutorialPath(id);
+    await replaceCurrent(projectRoot, target, previous ? createHash('sha256').update(previous).digest('hex') : null, raw);
+  }
+
+  writeCards(projectRoot: string, id: string, raw: string) {
+    return this.writeCompanion(projectRoot, id, 'cards.json', raw);
+  }
+
+  writeTutorial(projectRoot: string, id: string, raw: string) {
+    return this.writeCompanion(projectRoot, id, 'tutorial.json', raw);
   }
 }

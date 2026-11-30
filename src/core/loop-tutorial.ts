@@ -8,6 +8,11 @@ type Focus = { node: string } | { legend: string };
 
 export const isCardStep = (step: unknown) => !!step && typeof step === 'object' &&
   (Object.hasOwn(step, 'hand') || Object.hasOwn(step, 'trade'));
+
+export function tutorialUsesCards(value: unknown): boolean {
+  return !!value && typeof value === 'object' && 'steps' in value &&
+    Array.isArray(value.steps) && value.steps.some(isCardStep);
+}
 const reference = (value: unknown) => typeof value === 'string' ? value : '（需要字符串 ID）';
 
 export const loopTutorialPath = (id: string) => `docs/aftertaste/loops/${id}/current/tutorial.json`;
