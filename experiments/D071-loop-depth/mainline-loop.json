@@ -1,0 +1,108 @@
+{
+  "format": "aftertaste-loop/v1",
+  "id": "marked-gfm-breaks",
+  "source_commit": "b4eb83bbb48107720d95162ccecf829ba16be91e",
+  "project_prefix": "",
+  "title": "关掉 GFM 后，段内换行如何成为 HTML",
+  "goal": "沿一次 Marked 调用，核实 `gfm: false, breaks: true` 为什么让段内换行留在文本里。",
+  "explanation": "`breaks` 决定的是 GFM 分支里的行内规则。`gfm: false` 让 Lexer 保留普通规则，两行之间的单个换行随正文进入 `text` token。这里用 `marked('甲\\n乙', { gfm: false, breaks: true })` 实测一次，返回 `\"<p>甲\\n乙</p>\\n\"`。引号中的 `\\n` 表示一个实际换行。",
+  "entry": "parse-options",
+  "edges": [
+    {
+      "from": "parse-options",
+      "to": "select-inline-rules",
+      "reason": "解析入口把合并过的 `opt` 传给 Lexer，由 Lexer 选择分词规则。"
+    },
+    {
+      "from": "select-inline-rules",
+      "to": "match-paragraph-text",
+      "reason": "本次装上的普通规则决定单个段内换行如何匹配。"
+    },
+    {
+      "from": "match-paragraph-text",
+      "to": "emit-text-token",
+      "reason": "行内文本匹配取到包含换行的整段字符，Tokenizer 用它构造文本 token。"
+    },
+    {
+      "from": "emit-text-token",
+      "to": "dispatch-text",
+      "reason": "Parser 根据段落里这个 token 的 `text` 类型选择渲染分支。"
+    },
+    {
+      "from": "dispatch-text",
+      "to": "html-output",
+      "reason": "文本渲染返回保留原换行的字符，再由段落渲染拼成 HTML。"
+    }
+  ],
+  "reading_order": [
+    "parse-options",
+    "select-inline-rules",
+    "match-paragraph-text",
+    "emit-text-token",
+    "dispatch-text",
+    "html-output"
+  ],
+  "nodes": [
+    {
+      "id": "parse-options",
+      "path": "src/Instance.ts",
+      "title": "从两行纯文本和选项起步",
+      "explanation": "段落由 `甲`、一个换行和 `乙` 组成。解析入口合并默认值与本次选项，调用时传的 `gfm: false` 和 `breaks: true` 都保留在 `opt` 中。",
+      "lines": {
+        "start": 272,
+        "end": 274
+      }
+    },
+    {
+      "id": "select-inline-rules",
+      "path": "src/Lexer.ts",
+      "title": "Lexer 装上普通行内规则",
+      "explanation": "Lexer 先预选 `inline.normal`。这个例子没有启用 `pedantic`，`gfm` 也是 `false`，所以保留普通规则。`breaks` 的判断在 `gfm` 分支内部，本次直接跳过。",
+      "lines": {
+        "start": 38,
+        "end": 55
+      }
+    },
+    {
+      "id": "match-paragraph-text",
+      "path": "src/rules.ts",
+      "title": "段内换行继续作为正文",
+      "explanation": "普通 `br` 规则要求换行前有至少两个空格或一个反斜杠。`甲` 后直接接换行，普通 `inlineText` 规则可以跨过它，匹配整段 `甲\\n乙`。",
+      "lines": {
+        "start": 253,
+        "end": 255
+      }
+    },
+    {
+      "id": "emit-text-token",
+      "path": "src/Tokenizer.ts",
+      "title": "Tokenizer 把匹配结果装进文本 token",
+      "explanation": "`inlineText` 把匹配到的整段值放进 `text` 类型 token 的 `raw` 和 `text` 字段。此时两字之间仍是原有的换行字符。",
+      "lines": {
+        "start": 865,
+        "end": 875
+      }
+    },
+    {
+      "id": "dispatch-text",
+      "path": "src/Parser.ts",
+      "title": "Parser 把文本交给文本渲染",
+      "explanation": "Parser 根据行内 token 的 `type` 分派。它收到的是 `text`，于是调用 `renderer.text`。同一处的 `br` 分支只处理 `br` token。",
+      "lines": {
+        "start": 181,
+        "end": 192
+      }
+    },
+    {
+      "id": "html-output",
+      "path": "src/Renderer.ts",
+      "title": "HTML 段落保留原换行",
+      "explanation": "文本渲染走 HTML 转义，`甲\\n乙` 原样保留。段落渲染把这段内容包进 `<p>`，关闭标签后还附一个换行。实测返回值是 `\"<p>甲\\n乙</p>\\n\"`，段内保留的是换行字符。",
+      "lines": {
+        "start": 214,
+        "end": 218
+      }
+    }
+  ],
+  "legends": []
+}

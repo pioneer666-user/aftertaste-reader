@@ -136,3 +136,15 @@ T006 编辑 Skill 路由和教学指导时，T004 可以单独编辑用例。两
 - [x] T026 按 `specs/008-loop-authoring/quickstart.md` 用 `.local/D068/<run-id>/` 完成安装包和桌面检查、陌生项目盲测及独审，交 D068 固定候选与回执（SC-015、016）。
 
 **Dependencies & Execution Order** 沿用故事 7 的直接行段与 D065–D067 的播放器。先运行 T023 观察旧入口，再顺序实施 T024、T025 和 T026。资源验证串行。
+
+## D071 · User Story 9（P1）
+
+**Goal** 讲解 AI 按本次选择把同一个问题讲到主线结论或一处更深的因果。
+
+**Independent Test** 运行 SC-017 的独立首稿对读及 SC-018 的选择边界检查。
+
+- [x] T027 [US9] 在 `skills/aftertaste-reader/SKILL.md`、`references/teaching.md`、`references/loops.md` 和 `references/tutorial.md` 接通各入口，`docs/usage/generation-skill.md` 同步读者说明（FR-016–018）。
+- [x] T028 [US9] 从候选安装包走 `tests/skills/generation.md` 的选档边界，并在 `experiments/D071-loop-depth/` 固定独立首稿、同题比较和重建说明（SC-017、018）。
+- [x] T029 在 `docs/work/2026/11/D071-loop-depth/handoff.md`、`review.md` 交回固定候选、独审和两个可重开入口。
+
+**Dependencies & Execution Order** 复用已实现的闭环、卡和教程。T027 完成后依次做 T028 的两次试讲和桌面验证，再固定证据交 T029 独审，待作者对读。
