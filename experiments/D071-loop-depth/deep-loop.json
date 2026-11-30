@@ -1,0 +1,210 @@
+{
+  "format": "aftertaste-loop/v1",
+  "id": "marked-gfm-breaks",
+  "source_commit": "b4eb83bbb48107720d95162ccecf829ba16be91e",
+  "project_prefix": "",
+  "examples": [
+    {
+      "name": "原设置，保留段内换行字符",
+      "scenario": "固定提交实测。输入为同一段 `Alpha\\nBeta`，`pedantic: false`，设置 `gfm: false, breaks: true`。行内只得到 `text`，HTML 为 `<p>Alpha\\nBeta</p>\\n`。",
+      "steps": [
+        "merge-options",
+        "choose-rules",
+        "make-paragraph",
+        "normal-rule",
+        "text-token",
+        "dispatch-token",
+        "render-text"
+      ]
+    },
+    {
+      "name": "只开启 GFM，段内出现 <br>",
+      "scenario": "固定提交实测。输入和其他选项不变，只设 `gfm: true`。行内得到 `text`、`br`、`text`，HTML 为 `<p>Alpha<br>Beta</p>\\n`。",
+      "steps": [
+        "merge-options",
+        "choose-rules",
+        "make-paragraph",
+        "gfm-breaks-rule",
+        "br-token",
+        "dispatch-token",
+        "render-br"
+      ]
+    }
+  ],
+  "title": "Marked 为什么没有把段内换行变成 <br>？",
+  "goal": "追踪 gfm: false、breaks: true 时，两行之间的换行怎样经过规则选择、分词和渲染。",
+  "explanation": "在这次提交中，`breaks` 是 GFM 分支里的行内规则选项。设置 `gfm: false, breaks: true` 时，Lexer 保留普通规则，裸换行留在 `text` token 里。Parser 把它交给文本渲染，最后 HTML 里仍有换行字符。只把 `gfm` 改成 `true`，同一个换行会单独变成 `br` token，Renderer 再把它写成 `<br>`。\n\n用固定提交实测同一段两行 `Alpha\\nBeta`（`\\n` 表示实际换行）。两次都得到一个段落。关闭 GFM 时输出 `<p>Alpha\\nBeta</p>\\n`，开启 GFM 时输出 `<p>Alpha<br>Beta</p>\\n`。沿图对比两次的规则、token 和输出。",
+  "entry": "merge-options",
+  "edges": [
+    {
+      "from": "merge-options",
+      "to": "choose-rules",
+      "reason": "解析入口把合并后的 gfm 和 breaks 随 opt 传进 Lexer。"
+    },
+    {
+      "from": "choose-rules",
+      "to": "make-paragraph",
+      "reason": "两套块规则都能认出这个段落，所选行内规则留到段落内容分词时使用。"
+    },
+    {
+      "from": "make-paragraph",
+      "to": "normal-rule",
+      "reason": "段落全文出队后，在普通行内规则下处理。",
+      "label": "gfm: false"
+    },
+    {
+      "from": "make-paragraph",
+      "to": "gfm-breaks-rule",
+      "reason": "只变化 gfm 且保持 breaks: true，同一段落全文交给 GFM breaks 行内规则。",
+      "label": "gfm: true"
+    },
+    {
+      "from": "normal-rule",
+      "to": "text-token",
+      "reason": "裸换行匹配不到硬换行，普通文本规则把它和两侧的字符一并读入。"
+    },
+    {
+      "from": "gfm-breaks-rule",
+      "to": "br-token",
+      "reason": "文本规则先停在换行前，br 规则再匹配当前剩余输入开头的换行。"
+    },
+    {
+      "from": "text-token",
+      "to": "dispatch-token",
+      "reason": "Parser 收到含有换行字符的 text token，随段落送进内联分派。"
+    },
+    {
+      "from": "br-token",
+      "to": "dispatch-token",
+      "reason": "Parser 收到 text、br、text 三个行内 token，依次分派。"
+    },
+    {
+      "from": "dispatch-token",
+      "to": "render-text",
+      "reason": "普通规则下整个段内文本由文本渲染分支输出。",
+      "label": "text"
+    },
+    {
+      "from": "dispatch-token",
+      "to": "render-br",
+      "reason": "对照路径多了一次换行 token 的渲染调用，位置正好在两段文本之间。",
+      "label": "br"
+    }
+  ],
+  "reading_order": [
+    "merge-options",
+    "choose-rules",
+    "make-paragraph",
+    "normal-rule",
+    "text-token",
+    "dispatch-token",
+    "render-text",
+    "gfm-breaks-rule",
+    "br-token",
+    "render-br"
+  ],
+  "nodes": [
+    {
+      "id": "merge-options",
+      "path": "src/Instance.ts",
+      "title": "调用参数覆盖默认值",
+      "explanation": "把 `Alpha\\nBeta` 和 `{ gfm: false, breaks: true }` 传给 `marked()`。公共入口把参数转给实例的 `parse`，这里先展开默认值，再展开调用者的设置，所以显式的 `false` 会覆盖默认的 `gfm: true`，`breaks: true` 也保留在合并后的 `opt` 里。默认同步、无 hooks 的流程随后带着这份 `opt` 调用块级 Lexer，再把得到的 tokens 交给 Parser。",
+      "lines": {
+        "start": 272,
+        "end": 275
+      }
+    },
+    {
+      "id": "choose-rules",
+      "path": "src/Lexer.ts",
+      "title": "Lexer 先选规则，再交给 Tokenizer",
+      "explanation": "Lexer 先装入 `block.normal` 和 `inline.normal`。这两次实测都使用默认的 `pedantic: false`。`gfm: false` 时跳过整个 GFM 分支，`breaks` 的检查也一起跳过。只改成 `gfm: true` 时，块规则换成 `block.gfm`，`breaks: true` 使行内规则换成 `inline.breaks`。Tokenizer 之后使用这里选好的整套规则。",
+      "annotation": "`breaks` 的判断在 `gfm` 分支内。两组设置在这里选择了不同的行内规则。",
+      "lines": {
+        "start": 38,
+        "end": 55
+      }
+    },
+    {
+      "id": "make-paragraph",
+      "path": "src/Tokenizer.ts",
+      "title": "两行进入同一个段落",
+      "explanation": "这个输入没有空行或打断段落的标记。实测两套块规则都捕获同一段 `Alpha\\nBeta`，得到一个 `paragraph` token。段落分词把完整的段内文本交给 Lexer 的行内队列，队列处理时再用已选的行内规则填充段落的 `tokens`。因此下一步处理的仍是两行之间那一个换行。",
+      "lines": {
+        "start": 549,
+        "end": 561
+      }
+    },
+    {
+      "id": "normal-rule",
+      "path": "src/rules.ts",
+      "title": "普通规则要求显式的硬换行",
+      "explanation": "普通 `br` 规则要求换行前有至少两个空格或一个反斜杠，还会排除后面只剩空白的情况。`Alpha\\nBeta` 中间的裸换行不满足这两个标记条件，普通行内文本规则会把它一起读入。这解释了为什么保留 GFM 关闭时，手动在 `Alpha` 行尾加两个空格或一个反斜杠仍可生成 `<br>`，这两种写法也已在固定提交上实测。",
+      "lines": {
+        "start": 254,
+        "end": 255
+      }
+    },
+    {
+      "id": "text-token",
+      "path": "src/Tokenizer.ts",
+      "title": "裸换行留在 text token",
+      "explanation": "没有匹配到硬换行时，行内文本处理把匹配到的字符同时存进 `raw` 和 `text`。本例实测段落只有一个行内 token，类型是 `text`，值为 `Alpha\\nBeta`。换行跟着文本一起进入 Parser。",
+      "lines": {
+        "start": 865,
+        "end": 875
+      }
+    },
+    {
+      "id": "gfm-breaks-rule",
+      "path": "src/rules.ts",
+      "title": "GFM breaks 同时调整换行和文本规则",
+      "explanation": "这套规则从 `inlineGfm` 派生。它把硬换行前的空格要求从至少两个改为零个或更多，同时修改 `text` 的边界，让行内文本在这个场景下停在换行前。于是扫描先得到 `Alpha`，刷新剩余输入后就能把开头的 `\\n` 单独交给 `br` 规则。只改 `br` 的匹配条件而让 `text` 跨过换行，会错过这次独立匹配。",
+      "lines": {
+        "start": 423,
+        "end": 430
+      }
+    },
+    {
+      "id": "br-token",
+      "path": "src/Tokenizer.ts",
+      "title": "换行成为独立的 br token",
+      "explanation": "当剩余输入是 `\\nBeta` 时，当前 `br` 规则匹配开头的 `\\n`，返回一个原始值为 `\\n` 的 `br` token。Lexer 收下这个 token，再继续扫描 `Beta`。同一段落的行内 token 实测依次为 `text`（`Alpha`）、`br`（换行）、`text`（`Beta`）。",
+      "lines": {
+        "start": 778,
+        "end": 786
+      }
+    },
+    {
+      "id": "dispatch-token",
+      "path": "src/Parser.ts",
+      "title": "Parser 按行内 token 类型分派",
+      "explanation": "段落 Renderer 会把段落的行内 tokens 交回 `parseInline`，使用拼接出的行内 HTML 包裹成 `<p>…</p>`。分派只看已经生成的 token：`text` 进入 `renderer.text`，`br` 进入 `renderer.br`。因此两种设置的差异在 Lexer 产生的 token 中就已经确定。",
+      "lines": {
+        "start": 181,
+        "end": 192
+      }
+    },
+    {
+      "id": "render-text",
+      "path": "src/Renderer.ts",
+      "title": "HTML 留下实际的换行字符",
+      "explanation": "这个 `text` token 没有子 token，Renderer 对文本做 HTML 转义。`\\n` 保留下来，再随段落包装返回。实测 HTML 字符串为 `<p>Alpha\\nBeta</p>\\n`。中间的 `\\n` 就是原输入里的那个换行。",
+      "lines": {
+        "start": 214,
+        "end": 218
+      }
+    },
+    {
+      "id": "render-br",
+      "path": "src/Renderer.ts",
+      "title": "br token 写成 <br>",
+      "explanation": "`renderer.br` 返回字面量 `<br>`。Parser 把它夹在 `Alpha` 和 `Beta` 的文本输出之间，段落渲染再包上 `<p>`。实测得到 `<p>Alpha<br>Beta</p>\\n`，行内那个 `\\n` 已经由 `<br>` 表示。",
+      "lines": {
+        "start": 173,
+        "end": 175
+      }
+    }
+  ],
+  "legends": []
+}
