@@ -130,7 +130,10 @@ onUnmounted(() => {
     </svg>
     <article ref="copy" class="tutorial-card" :data-tutorial-step="step.id" :aria-label="step.title">
       <div :key="step.id" class="tutorial-voice" @pointerdown.stop @dblclick.stop>
-        <h2><span class="tutorial-voice-number">{{ String(number).padStart(2, '0') }} · </span><span class="tutorial-voice-title">{{ step.title }}</span></h2>
+        <h2>
+          <span class="tutorial-voice-waves" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span><span class="tutorial-voice-number">{{ String(number).padStart(2, '0') }} · </span><span class="tutorial-voice-title">{{ step.title }}</span></span>
+        </h2>
         <div v-if="body" ref="text" class="tutorial-text markdown" :class="{ clipped }" :tabindex="clipped ? 0 : undefined"
           @wheel="scrollText" v-html="body"></div>
         <button v-if="source" type="button" @click="$emit('source', source.id)">{{ sourceLabel }}</button>
@@ -153,7 +156,12 @@ onUnmounted(() => {
   mask-composite: intersect;
 }
 .tutorial-voice { position: relative; display: grid; justify-items: start; gap: 5px; min-width: 0; }
-h2 { margin: 0; color: var(--action); font-size: 12px; font-weight: 650; line-height: 1.45; }
+h2 { display: flex; gap: 7px; margin: 0; color: var(--action); font-size: 12px; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+.tutorial-voice-waves { display: inline-flex; align-items: center; gap: 2px; height: 1.45em; flex: none; }
+.tutorial-voice-waves i { width: 2px; border-radius: 2px; background: currentColor; opacity: .72; }
+.tutorial-voice-waves i:nth-child(1) { height: 5px; }
+.tutorial-voice-waves i:nth-child(2) { height: 10px; }
+.tutorial-voice-waves i:nth-child(3) { height: 6px; }
 .tutorial-voice-number { font-variant-numeric: tabular-nums; }
 .tutorial-text { min-width: 0; width: 100%; font-size: 16px; line-height: 1.58; overflow-wrap: anywhere; }
 .tutorial-text.clipped { pointer-events: auto; overflow: auto; overscroll-behavior: contain; }
@@ -167,5 +175,12 @@ button:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: no-preference) {
   .tutorial-voice { animation: tutorial-copy-in 380ms cubic-bezier(.2, .75, .25, 1) both; }
   @keyframes tutorial-copy-in { from { opacity: 0; translate: 0 5px; } }
+  .tutorial-voice-waves i { animation: tutorial-wave 1.65s ease-in-out infinite; }
+  .tutorial-voice-waves i:nth-child(2) { animation-delay: 220ms; }
+  .tutorial-voice-waves i:nth-child(3) { animation-delay: 440ms; }
+  @keyframes tutorial-wave {
+    0%, 100% { transform: scaleY(.55); opacity: .5; }
+    50% { transform: scaleY(1); opacity: .95; }
+  }
 }
 </style>
