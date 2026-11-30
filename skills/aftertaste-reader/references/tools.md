@@ -172,7 +172,7 @@ const { file } = runSourceCli(['read', ...sourceArgs, '--path', sourcePath], max
 
 ## 闭环
 
-按[闭环讲解的前置条件](loops.md#提出完整路线)核固定源码，确认路线、项目讲法和实际资料的 Git 可见性，再使用 `create-loop` + sourceArgs + `--id 闭环ID --input UTF-8输入文件绝对路径`。成品路径在 result.path。下面的合成示例可以直接用于只有对应固定源码的项目。实际制作按提交里的真实路径和行号填写。
+按[闭环制作流程](loops.md#提出完整路线)完成选择、取源与写入许可检查后，使用 `create-loop` + sourceArgs + `--id 闭环ID --input UTF-8输入文件绝对路径`。成品路径在 result.path。下面的合成示例可以直接用于只有对应固定源码的项目。实际制作按提交里的真实路径和行号填写。
 
 ```json
 {
