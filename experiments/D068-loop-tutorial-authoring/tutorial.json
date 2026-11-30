@@ -1,0 +1,106 @@
+{
+  "format": "aftertaste-loop-tutorial/v1",
+  "title": "只改第二行，让 Marked 识别两列表格",
+  "steps": [
+    {
+      "id": "start",
+      "title": "从三行 Markdown 开始",
+      "focus": {
+        "node": "try-table"
+      },
+      "text": "用 Marked 的 GFM 模式解析下面这个示例。第一行和第三行各有两格，接下来跟着词法器看第二行怎样决定结果。\n\n```markdown\n| Item | Count |\n| --- |\n| Tea | 2 |\n```"
+    },
+    {
+      "id": "count-columns",
+      "title": "分隔行只能拆出一格",
+      "focus": {
+        "node": "column-check"
+      },
+      "highlight": [
+        {
+          "from": "try-table",
+          "to": "column-check"
+        }
+      ],
+      "text": "初步匹配抓到了这三行。打开「数表头格和分隔格」的源码，看分词器怎样从第一行得到两格，并从两侧竖线之间取出一个分隔格。第 496 行比较两个长度，`2` 和 `1` 不相等，分词器随即返回。"
+    },
+    {
+      "id": "fall-through",
+      "title": "词法器继续读这三行",
+      "focus": {
+        "node": "keep-paragraph"
+      },
+      "highlight": [
+        {
+          "from": "column-check",
+          "to": "keep-paragraph"
+        }
+      ],
+      "text": "由于表格分词器提前返回，词法器手里的原文还没被消费。后续块规则继续识别这三行，这个示例最后得到一个 `paragraph` token。"
+    },
+    {
+      "id": "see-paragraph",
+      "title": "预览收到段落 HTML",
+      "focus": {
+        "node": "render-paragraph"
+      },
+      "highlight": [
+        {
+          "from": "keep-paragraph",
+          "to": "dispatch-html"
+        },
+        {
+          "from": "dispatch-html",
+          "to": "render-paragraph"
+        }
+      ],
+      "text": "解析器按 `paragraph` 选择段落渲染方法，输出一个包着三行内容的 `<p>`。预览里的竖线因此仍是普通文字。"
+    },
+    {
+      "id": "retry",
+      "title": "只给第二行补一格",
+      "focus": {
+        "node": "column-check"
+      },
+      "highlight": [
+        {
+          "from": "try-table",
+          "to": "column-check"
+        }
+      ],
+      "text": "保留第一行和第三行，把第二行改成下面这样。回到同一个长度检查，这次表头和分隔行的格数都是 2。\n\n```markdown\n| Item | Count |\n| --- | --- |\n| Tea | 2 |\n```"
+    },
+    {
+      "id": "make-table",
+      "title": "通过检查后才处理数据行",
+      "focus": {
+        "node": "build-table"
+      },
+      "highlight": [
+        {
+          "from": "column-check",
+          "to": "build-table"
+        }
+      ],
+      "text": "分词器以两列表头为准拆开 `Tea` 和 `2`，把表头和数据行收进 `table` token。对照上一轮，数据行在这一步才参与组装，表格能否成立已由前面的长度检查决定。"
+    },
+    {
+      "id": "see-table",
+      "title": "预览收到完整的表格 HTML",
+      "focus": {
+        "node": "render-table"
+      },
+      "highlight": [
+        {
+          "from": "build-table",
+          "to": "dispatch-html"
+        },
+        {
+          "from": "dispatch-html",
+          "to": "render-table"
+        }
+      ],
+      "text": "解析器把 `table` 交给渲染器。渲染器把表头和数据行组装成 `<table>`。"
+    }
+  ]
+}

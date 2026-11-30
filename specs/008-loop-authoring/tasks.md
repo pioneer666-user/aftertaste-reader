@@ -133,6 +133,6 @@ T006 编辑 Skill 路由和教学指导时，T004 可以单独编辑用例。两
 
 ### Polish & Cross-Cutting Concerns
 
-- [ ] T026 按 `specs/008-loop-authoring/quickstart.md` 用 `.local/D068/<run-id>/` 完成安装包和桌面检查、陌生项目盲测及独审，交 D068 固定候选与回执（SC-015、016）。
+- [x] T026 按 `specs/008-loop-authoring/quickstart.md` 用 `.local/D068/<run-id>/` 完成安装包和桌面检查、陌生项目盲测及独审，交 D068 固定候选与回执（SC-015、016）。
 
 **Dependencies & Execution Order** 沿用故事 7 的直接行段与 D065–D067 的播放器。先运行 T023 观察旧入口，再顺序实施 T024、T025 和 T026。资源验证串行。
