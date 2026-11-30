@@ -143,6 +143,9 @@ try {
     assert.equal(await panel(tokenizer.id).count(), 0);
     await panel(lexer.id).waitFor();
     assert.equal(writes.length, 0);
+    const edge = graph.locator('.inspect-edge[data-edge="file:try-table→file:column-check"]');
+    await edge.press('Enter');
+    assert.equal(await edge.getAttribute('aria-pressed'), 'true');
     await page.mouse.click(width - 85, rect.y + 115);
     await toolbar.waitFor({ state: 'detached' });
     assert.equal(await side.getAttribute('aria-expanded'), 'false');
@@ -197,6 +200,21 @@ try {
   await card('try-table').waitFor();
   assert.equal(await graph.locator('.loop-node-source, .node-source-leader').count(), 0);
   report.checks.push('移动节点、平移和缩放跟随，各只保存一次既有布局，刷新收起窗与引线');
+
+  await page.setViewportSize({ width: 960, height: 275 });
+  await page.goto('about:blank');
+  await openReader(page, url);
+  await card('column-check').waitFor();
+  if (await side.getAttribute('aria-expanded') === 'true') await side.click();
+  await card('column-check').press('Enter');
+  assert.equal(await toolbar.count(), 0);
+  await card('column-check').locator('..').getByRole('button', { name: /对照源码/ }).press('Enter');
+  assert.equal(await side.getAttribute('aria-expanded'), 'true');
+  const sidebarSource = page.locator('.loop-source-panel:not(.loop-node-source):visible');
+  await sidebarSource.waitFor();
+  assert.match(await sidebarSource.locator('.source-line').nth(496 - expected[1].start).innerText(), /496.*\.length/u);
+  assert.equal(writes.length, 3);
+  report.checks.push('960 × 275 的短分屏由附注进入右栏，固定源码仍可读');
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

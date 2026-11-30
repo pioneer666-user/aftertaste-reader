@@ -280,6 +280,27 @@ try {
   assert.equal(requests.length, checkpoint);
   checks.push('滚轮中断、快速折返与退出、换图、重开及末步完成');
 
+  const predictionStep = stockTutorial.steps[1];
+  const revealStep = { ...stockTutorial.steps[3], focus: predictionStep.focus };
+  await writeFile(files.tutorial, JSON.stringify({ ...stockTutorial, steps: [predictionStep, revealStep] }));
+  await button('刷新图和布局').click();
+  await start();
+  const oldCallout = graph.locator('[data-tutorial-step="predict"]');
+  await oldCallout.getByRole('button', { name: '对照源码', exact: true }).click();
+  assert.equal(await source.getAttribute('data-source-for'), 'decision');
+  const duringReveal = await button('下一步').evaluate(async control => {
+    const canvas = control.closest('.loop-canvas');
+    control.click();
+    await Promise.resolve();
+    const old = canvas.querySelector('[data-tutorial-step="predict"]');
+    return { hasOldCopy: !!old, hasOldSource: !!old?.querySelector('button'), sourceCount: canvas.querySelectorAll('.loop-node-source').length };
+  });
+  assert.deepEqual(duringReveal, { hasOldCopy: true, hasOldSource: false, sourceCount: 0 });
+  await graph.locator('[data-tutorial-step="reject"]').getByRole('button', { name: /对照源码/ }).click();
+  assert.equal(await source.getAttribute('data-source-for'), 'reject');
+  await exit();
+  checks.push('同焦点揭晓保留旁白旧文，旧源码入口与证据立即收起');
+
   await writeFile(files.tutorial, JSON.stringify(await sample('tutorial.json')));
   await page.reload();
   await start();

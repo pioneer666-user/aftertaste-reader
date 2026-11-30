@@ -5,6 +5,20 @@ export const canvasControls = '.canvas-rail, .canvas-dock, .loop-canvas-heading 
 
 export const canvasCards = 'button[data-step], button[data-legend], .loop-group-bar';
 
+export function nodeSourceFrame(area: Element, tutorialClearance: number) {
+  const workspace = area.closest('.canvas-workspace');
+  if (!workspace) return;
+  const frame = area.getBoundingClientRect();
+  const reader = workspace.matches('.reader-stowed') ? undefined : workspace.querySelector('.canvas-inspector');
+  const dock = workspace.querySelector('.canvas-dock')?.getBoundingClientRect();
+  // On narrower desktops the relation bar sits above the dock.
+  const dockClearance = window.innerWidth <= 1380 && dock ? frame.bottom - dock.top + 56 : 56;
+  const left = Math.max(8, 8 - frame.left), top = Math.max(8, 8 - frame.top);
+  const right = Math.min(frame.right, window.innerWidth, reader?.getBoundingClientRect().left ?? frame.right) - frame.left - 8;
+  const bottom = Math.min(frame.bottom, window.innerHeight) - frame.top - Math.max(dockClearance, tutorialClearance);
+  if (right - left >= 192 && bottom - top >= 120) return { frame, left, top, right, bottom };
+}
+
 export function watchCanvasGeometry(root: Element, workspace: Element, content: Element, selector: string,
   place: (elements: Element[]) => void, ignore = '') {
   let frame = 0;

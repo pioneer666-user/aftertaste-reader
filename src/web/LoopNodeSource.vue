@@ -4,7 +4,7 @@ import type { ReadingLoop } from '../application/loops.js';
 import type { SavedNode } from '../core/loops.js';
 import type { Point } from '../core/canvas-layout.js';
 import LoopSourceBody from './LoopSourceBody.vue';
-import { watchCanvasGeometry } from './canvas-overlays.js';
+import { nodeSourceFrame, watchCanvasGeometry } from './canvas-overlays.js';
 import { translate, type Language } from './i18n.js';
 
 const props = defineProps<{
@@ -35,24 +35,17 @@ onMounted(() => {
     selector + ', .canvas-workspace:not(.reader-stowed) .canvas-inspector, .loop-annotation, .canvas-dock, .tutorial-footer', () => {
       const currentOffset = offset.value;
       const card = area.querySelector(selector);
-      if (!card) { placement.value = undefined; return; }
-      const frame = area.getBoundingClientRect();
+      const space = nodeSourceFrame(area, props.clearance);
+      if (!card || !space) { placement.value = undefined; return; }
+      const { frame, left, right, top, bottom } = space;
       const bounds = card.getBoundingClientRect();
-      const reader = workspace.matches('.reader-stowed') ? undefined : workspace.querySelector('.canvas-inspector');
-      const right = Math.min(frame.right, reader?.getBoundingClientRect().left ?? frame.right) - frame.left - 8;
-      // In a split view the relation bar moves above the dock.
-      const dock = workspace.querySelector('.canvas-dock')?.getBoundingClientRect();
-      const dockClearance = window.innerWidth <= 1380 && dock ? frame.bottom - dock.top + 56 : 56;
-      const bottom = Math.min(frame.bottom, window.innerHeight) - frame.top - Math.max(dockClearance, props.clearance);
-      const top = Math.max(8, -frame.top + 8);
-      if (right < 200 || bottom - top < 120) { placement.value = undefined; return; }
       const node = { x: bounds.left + bounds.width / 2 - frame.left, y: bounds.bottom - frame.top };
-      const width = Math.min(size.value.width, right - 8);
+      const width = Math.min(size.value.width, right - left);
       const height = Math.min(size.value.height, bottom - top);
       const note = card.parentElement?.querySelector('.loop-annotation:not(.above)')?.getBoundingClientRect();
       const below = Math.max(node.y, (note?.bottom ?? bounds.bottom) - frame.top) + 14;
       const above = bounds.top - frame.top - height - 14;
-      const x = clamp(currentOffset ? node.x + currentOffset.x * props.zoom : node.x - 36, 8, right - width);
+      const x = clamp(currentOffset ? node.x + currentOffset.x * props.zoom : node.x - 36, left, right - width);
       const y = clamp(currentOffset ? node.y + currentOffset.y * props.zoom :
         below + height > bottom && above >= top ? above : below, top, bottom - height);
       // Use the nearest facing sides, leaving the label and the teaching edges unobscured.
@@ -146,7 +139,9 @@ function endGesture(event: PointerEvent) {
 .loop-node-source.raised { z-index: 2; }
 .loop-source-header { cursor: grab; touch-action: none; user-select: none; }
 .loop-source-header:active { cursor: grabbing; }
+.loop-source-header > div { min-width: 0; }
 .loop-source-header strong { font-size: 14px; }
+.loop-source-header p { overflow-wrap: anywhere; }
 .loop-source-header button { display: grid; place-items: center; }
 .loop-node-source > .source-pane { min-height: 0; max-height: none; }
 .loop-node-source > .source-pane:focus-visible { outline-offset: -2px; }

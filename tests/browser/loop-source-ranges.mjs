@@ -3,7 +3,7 @@ import { access, cp, mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { build, repository } from '../fixtures/dependency-canvas.mjs';
-import { addStockExplanation, advanceSource, command, createSourceProject, git, loopId, mixedInput, pureBody,
+import { addStockExplanation, advanceSource, checkoutLines, command, createSourceProject, git, loopId, mixedInput, pureBody,
   readerTarget, ruleBody, stock, stockLines, writeLoop } from '../fixtures/loop-source-ranges.mjs';
 import { openReader, startTestReader } from '../fixtures/reader-session.mjs';
 import { chooseLoop } from './loop-controls.mjs';
@@ -30,9 +30,16 @@ for (const name of ['current', 'dependency-graph.json']) {
 }
 
 const mixedProject = path.join(run, 'mixed');
-const mixedSource = await createSourceProject(mixedProject);
+await createSourceProject(mixedProject);
+const longPath = 'inventory'.repeat(13) + '.mjs';
+await writeFile(path.join(mixedProject, longPath), checkoutLines.join('\n'));
+git(mixedProject, 'add', '--', longPath);
+git(mixedProject, 'commit', '-m', 'add an identifiable long source filename');
+const { source: mixedSource } = JSON.parse(command('pin', '--project', mixedProject));
 await addStockExplanation(mixedSource);
-await writeLoop(mixedSource, run, mixedInput());
+const draft = mixedInput();
+draft.nodes.find(step => step.id === 'reserve').path = longPath;
+await writeLoop(mixedSource, run, draft);
 const cardDraft = path.join(run, 'direct-cards.json');
 await writeFile(cardDraft, JSON.stringify({
   format: 'aftertaste-loop-cards/v1',
@@ -152,6 +159,16 @@ try {
   assert.equal(await page.locator('.loop-node-actions').count(), 0);
   await first.getByRole('button', { name: '关闭源码' }).press('Enter');
   await second.getByRole('button', { name: '关闭源码' }).press('Enter');
+  const longSource = await openWindow('reserve');
+  assert.equal(await longSource.locator('.loop-source-header code').innerText(), longPath);
+  const closeLong = longSource.getByRole('button', { name: '关闭源码' });
+  assert.ok(await closeLong.evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  }));
+  await closeLong.click();
+  assert.equal(await longSource.count(), 0);
+  report.checks.push('同文件两个步骤独立，纯讲解无操作，长路径源码窗可关闭');
   await page.getByRole('button', { name: '闭环卡片', exact: true }).click();
   await page.getByRole('button', { name: '出卡 · 拒绝并保留原库存', exact: true }).click();
   await page.getByRole('button', { name: '取卡 · 库存未变化', exact: true }).waitFor();

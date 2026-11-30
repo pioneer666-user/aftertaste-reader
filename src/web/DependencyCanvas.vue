@@ -26,6 +26,7 @@ import { cardSoundOn } from './loop-card-sounds.js';
 import LoopReading from './LoopReading.vue';
 import LoopNodeSource from './LoopNodeSource.vue';
 import SelectionFloat from './SelectionFloat.vue';
+import { nodeSourceFrame, watchCanvasGeometry } from './canvas-overlays.js';
 import { groupBounds, librarySize, maxZoom, minZoom, moveMembers, nodeSize, rearrange, reconcileLayout, renewedPaths, updateGroup } from '../core/canvas-layout.js';
 import type { CanvasGroup, CanvasLayout, Point } from '../core/canvas-layout.js';
 import { relationKey, switchVisibility } from '../core/switch-visibility.js';
@@ -231,6 +232,7 @@ const tutorialFocus = computed(() => {
 });
 const tutorialPreview = computed(() => copyIndex.value === stepIndex.value ? tutorialCopy.value?.preview ?? '' : '');
 const tutorialSource = computed(() => {
+  if (copyIndex.value !== stepIndex.value) return;
   const step = tutorialCopy.value;
   const id = step?.preview ?? (step && 'node' in step.focus ? step.focus.node : undefined);
   return loop.value?.loop.nodes.find(n => n.id === id && n.lines);
@@ -372,7 +374,19 @@ function revealStep(id: string) {
   }
 }
 const visibleKeys = computed(() => new Set([...nodes.value.map(node => node.key), ...visibleLegends.value.map(legend => legendKey(legend.id))]));
-const desktopSource = computed(() => paneSize.value.width > 760);
+const desktopSource = ref(false);
+watchPostEffect(cleanup => {
+  const area = graphArea.value;
+  const workspace = area?.closest('.canvas-workspace');
+  const clearance = tutorialStep.value ? tutorialClearance.value : 0;
+  if (!loopRoute || !props.active || !area || !workspace || paneSize.value.width <= 760) {
+    desktopSource.value = false;
+    return;
+  }
+  const geometry = watchCanvasGeometry(area, workspace, area, '.canvas-dock, .canvas-inspector',
+    () => { desktopSource.value = !!nodeSourceFrame(area, clearance); });
+  cleanup(geometry.stop);
+});
 const nodeSources = computed(() => new Map(loop.value?.sources
   .filter(source => source.status !== 'not-applicable').map(source => [source.node_id, source])));
 const sourceActions = shallowRef<{ id: string; trigger: HTMLButtonElement; anchor: Point }>();
@@ -1446,7 +1460,8 @@ onUnmounted(() => {
           :disable-keyboard-a11y="true" :pan-on-drag="editable" :zoom-on-scroll="editable && !box" :zoom-on-pinch="editable && !box"
           :zoom-on-double-click="false" :prevent-scrolling="editable"
           @init="init" @node-drag-start="startDrag" @node-drag="previewDrag" @node-drag-stop="endDrag"
-          @move-start="moveGeneration = navigationGeneration; moving = !paneDragging; cancelCamera()" @move-end="moved" @pane-click="selectedEdge ? closeEdge() : clearDetail()">
+          @move-start="moveGeneration = navigationGeneration; moving = !paneDragging; cancelCamera()" @move-end="moved"
+          @pane-click="hideSourceActions(); selectedEdge ? closeEdge() : clearDetail()">
           <template #node-canvasFile="{ data }">
             <Handle id="in" type="target" :position="Position.Left" />
             <Handle id="self" class="self-handle" type="target" :position="Position.Top" />
