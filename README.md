@@ -1,26 +1,32 @@
 # Aftertaste Reader · 回味
 
-会写基本功能，想读懂真实项目？用回味把 AI 讲解和 Git 固定提交的源码放在一起，顺着一次请求看清数据怎样传递、何时写入、最后返回什么。
+简体中文 · [English](README.en.md)
 
-[获取预构建安装包与校验值](https://github.com/pioneer666-user/aftertaste-reader/releases) · [快速开始](#首次安装) · [反馈使用体验](https://github.com/pioneer666-user/aftertaste-reader/issues)
+会写基本功能，想读懂真实项目？回味让讲解 AI 把一个问题串成跨文件的闭环，你可以顺着图阅读，并打开固定 Git 提交中决定结果的源码。
 
-## 同一个收藏请求提交两次，还会再写一次数据库吗？
+[获取安装包和校验值](https://github.com/pioneer666-user/aftertaste-reader/releases) · [首次安装](#首次安装) · [反馈体验](https://github.com/pioneer666-user/aftertaste-reader/issues)
 
-从左到右读 Apache Answer 的收藏闭环。悬停「查现有收藏」先看查询条件，再顺着「已经收藏」或「还未收藏」看两种结果。下方的问句可展开写入事务里的复查。
+## 从一个问题开始
 
-![回味闭环画布。请求经 Xorm 查找收藏关系，服务判断后分成首次收藏和直接返回两条路径。查询卡上方悬停预览，判断卡下方展开说明。](docs/usage/assets/alpha2-bookmark-loop.png)
+有一个已有提交的本地 Git 项目即可，不必先生成逐文件讲解。安装后，把下面的话里的路径和问题换成自己的，直接发给能读本机文件的 AI：
 
-跟到「要写入吗？」对应的文件讲解，第 61–63 行就是分岔。假设同一用户再次收藏同一问题，且上一笔已成功，服务查到已有关系便提前返回，跳过插入和计数更新。
+> 请显式读取「Skill 完整路径」，为「Git 项目完整路径」制作回味闭环，回答「同一个请求提交两次，还会再写一次数据库吗？」。这次我想看懂主线和结论，请告诉我怎样打开。
 
-![回味源码对照。左边是固定提交中提前返回的 Go 条件，右边解释收藏目标与现有关系如何决定分支。](docs/usage/assets/alpha2-bookmark-source.png)
+制作这一次闭环时，可以改选 **「追清原因和去向」**：先回答同一个问题，再对比改变结果的条件，或追到数据转换、拦截、写入或生效的位置。**「看懂主线和结论」**则沿关键环节走到结果，适合先弄清发生了什么。两档都能点开关键源码；项目讲法另用于表达你的基础和喜欢的讲述方式。
 
-截图取自回味 `0.1.0-alpha.2` 和 [Apache Answer v1.5.0 的固定提交](https://github.com/apache/answer/commit/3f1ed50f6776452c11b6ffdbdc767cd1887d629b)。图中的上游代码节选按 Apache License 2.0 使用，版权归 The Apache Software Foundation。[源码位置](https://github.com/apache/answer/blob/3f1ed50f6776452c11b6ffdbdc767cd1887d629b/internal/service/collection/collection_service.go#L57-L63) · [Apache Answer 许可](docs/usage/assets/apache-answer-LICENSE.txt) · [上游 NOTICE](docs/usage/assets/apache-answer-NOTICE.txt)
+例如，同一用户第二次收藏同一问题时，Apache Answer 查到已有关系便提前返回，跳过插入和计数更新。图上可沿两条路径看结果；读者也可打开对应源码。讲解 AI 还可在合适时用逐步教程或卡片帮助比较数据的变化。
+
+![回味闭环画布：收藏请求经查询后分成首次收藏和直接返回两条路径。](docs/usage/assets/alpha2-bookmark-loop.png)
+
+![回味源码对照：左边是提前返回的 Go 条件，右边解释收藏目标和已有关系。](docs/usage/assets/alpha2-bookmark-source.png)
+
+截图来自回味 `0.1.0-alpha.2` 和 [Apache Answer v1.5.0 固定提交](https://github.com/apache/answer/commit/3f1ed50f6776452c11b6ffdbdc767cd1887d629b)，源码节选按 Apache License 2.0 使用，版权归 The Apache Software Foundation。[源码位置](https://github.com/apache/answer/blob/3f1ed50f6776452c11b6ffdbdc767cd1887d629b/internal/service/collection/collection_service.go#L57-L63) · [许可](docs/usage/assets/apache-answer-LICENSE.txt) · [NOTICE](docs/usage/assets/apache-answer-NOTICE.txt)
 
 ## 首次安装
 
-以下命令适用于 Windows PowerShell。准备 Node.js 24 LTS、npm、Git 2.45+、一个已有 Git 提交的本地项目，以及能读取本机文件和运行终端命令的 AI。确认 `node --version` 显示 `v24.x`，再用 `npm --version` 和 `git --version` 检查工具可用。
+以下适用于 Windows PowerShell。准备 Node.js 24、npm、Git 2.45+、已有 Git 提交的本地项目，以及能读取本机文件并运行终端命令的 AI。用 `node --version`、`npm --version` 和 `git --version` 检查；Node 应显示 `v24.x`。
 
-拿到回味的 `aftertaste-reader-*.tgz` 后，在 PowerShell 执行以下命令。按提示粘贴包的完整路径，再输入项目目录。npm 联网安装运行依赖。工具安装在独立目录，项目保留在原来的位置。
+从[发行列表](https://github.com/pioneer666-user/aftertaste-reader/releases)获取 `aftertaste-reader-*.tgz` 和校验值；本地候选请使用提供给你的包。输入包的完整路径与项目目录，npm 会联网安装运行依赖：
 
 ```powershell
 $package = (Resolve-Path -LiteralPath (Read-Host '回味安装包的完整路径') -ErrorAction Stop).Path
@@ -35,21 +41,15 @@ $skill
 $project
 ```
 
-把最后两行输出填入下面这句话，发给 AI。把引号里的困惑换成你真正想读的问题。
-
-> 请显式读取「Skill 完整路径」，为「Git 项目完整路径」生成回味讲解。我想先读「例如登录后的数据如何保存」。先只生成一小批，读过再继续。请告诉我怎样打开第一篇。
-
-AI 会确认缺失的范围和节奏。项目还没有讲法时，先从三种讲法里选一种。第一次写入前，AI 会检查这一批资料在 Git 中是否可见。如有可能纳入提交的资料，等你选择在本机忽略、按现有设置继续或暂停。默认固定开始时的 HEAD，要读其他版本可以给出本地 Git 提交。
-
-读完第一篇，可以请 AI「从已有讲解里找一条能回答我的问题的闭环路线」。选好路线后就能保存，从图上逐步对照源码。
+将最后输出的 Skill 和项目路径填入上面的提问。AI 会确认缺失的路线、项目讲法和本次深度，并在写入前检查 Git 可见性；默认固定开始时的 HEAD，也可指定本地 Git 提交。想按文件阅读时，可请 AI「为这个项目先生成一小批逐文件讲解，告诉我怎样打开第一篇」。
 
 阅读服务在本机运行，讲解、闭环和个人阅读记录保存在所读项目里。生成讲解时，源码如何交给模型处理取决于你选择的 AI 宿主及其设置。
 
 ## 日常打开与关闭
 
-让已读取回味 Skill 的 AI「帮我打开回味阅读器」。新讲解或闭环完成后，AI 会尝试打开选定的起读位置。浏览器没有自动打开时，把 AI 或终端返回的完整私密入口粘贴到浏览器地址栏。如果要自己选浏览器，可以说「只给我链接」。从阅读器顶栏「阅读链接」也可复制私密入口，粘贴到本机另一款浏览器，服务停止后失效。
+请已读取回味 Skill 的 AI「帮我打开回味阅读器」。浏览器没有自动打开时，将 AI 或终端返回的完整私密入口粘贴到本机浏览器；也可说「只给我链接」。私密入口仅供自己使用，服务停止后失效。
 
-也可打开 PowerShell，用安装后的 CLI 启动阅读器。
+也可以在 PowerShell 自己启动：
 
 ```powershell
 $tools = Join-Path $env:LOCALAPPDATA 'Aftertaste Reader'
@@ -58,17 +58,15 @@ $project = (Resolve-Path -LiteralPath (Read-Host '要阅读的 Git 项目目录'
 node "$cli" serve --project "$project"
 ```
 
-在自己的终端找到启动输出中的 `url`，直接在浏览器打开。这个私密入口只供自己使用。进入后可收藏地址栏里的普通链接，在本次服务和同一浏览器中重开。更换浏览器时用本次私密入口，重启后用新入口。从左栏选一篇讲解，或从顶栏「闭环阅读」打开已保存的闭环。即使断网，页面、字体和已有讲解也由本机提供，源码从原项目的 Git 提交读取。
+将终端输出的 `url` 复制到浏览器，从顶栏「闭环阅读」打开已保存的闭环，或从左栏选逐文件讲解。断网时已有页面、字体和讲解由本机提供，源码从原项目的 Git 提交读取。端口占用可加 `--port 4318` 或另一个空闲端口。在启动终端按 Ctrl+C，看到 `status=stopped` 即已关闭；下次用同一命令重开。
 
-端口占用时可在启动命令后加 `--port 4318` 或指定另一个空闲端口。在启动终端按 Ctrl+C，看到 `status=stopped` 即已关闭。下次执行同一条启动命令，便可继续读同一项目。
+将 `serve` 换成 `open-reader` 可请求打开默认浏览器，加 `--mode link` 只取链接。后台服务在命令退出后继续，可请 AI 停止，或执行 `node "$cli" stop-reader --project "$project"`。同一服务、同一浏览器可用地址栏普通链接重开；换浏览器用私密入口，重启后用新入口。
 
-把上述命令的 `serve` 换成 `open-reader`，会在就绪后请求默认浏览器打开。加 `--mode link` 只取链接。后台服务会在命令退出后继续，可请 AI 停止，或用同一个项目执行 `node "$cli" stop-reader --project "$project"`。
-
-进一步操作见[阅读器使用说明](docs/usage/file-reader.md)和[生成讲解与闭环](docs/usage/generation-skill.md)。
+进一步操作见仓库中的[阅读器说明](https://github.com/pioneer666-user/aftertaste-reader/blob/dev/docs/usage/file-reader.md)和[生成讲解与闭环](https://github.com/pioneer666-user/aftertaste-reader/blob/dev/docs/usage/generation-skill.md)。
 
 ## 构建本地包
 
-维护者在干净的仓库检出中使用 Node.js 24 和唯一的锁文件。把包输出到独立目录，供读者安装。
+维护者在干净仓库检出中使用 Node.js 24 和仓库锁文件：
 
 ```powershell
 npm ci
@@ -78,18 +76,8 @@ New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
 npm pack --pack-destination "$packageDir"
 ```
 
-`npm pack` 会先编译命令工具并构建页面。读者运行已经打包的成果，只需 Node.js、npm 和 Git。仓库中的包保持私有配置。
-
-## 开发与沿革
-
-- [协作入口](AGENTS.md) · [现行规格](specs/001-first-release/08-current-spec-and-acceptance.md) · [项目待办](docs/product/backlog.md)
-- [Git 固定提交](specs/002-fixed-source/quickstart.md) · [讲解文档](specs/003-document-blocks/quickstart.md) · [文件依赖图](specs/004-dependency-graph/quickstart.md)
-- [开发规范交接](docs/work/2026/11/D002-directory-layout/handoff.md) · [Spec Kit 接入](docs/development/spec-kit.md) · [实验](experiments/README.md)
-
-2026-11-16 的设计交接、仓库初始化和早期 AR1 原话索引保存在本仓库历史中，可用 `git show 8bd5e7b:README.md` 查阅。现行产品行为以当前规格和后续确认的任务为准。
+`npm pack` 会先编译 CLI 并构建网页。读者运行已打包成果需要 Node.js、npm 和 Git。当前本地候选版本为 `0.1.0-alpha.3`；公开下载以发行列表为准。
 
 ## 开源许可
 
-回味自有的代码、产品 Skill、文档、设计和开发记录采用 MIT，允许使用、修改、再分发和商用。分发时请保留版权与许可声明。[MIT 许可证](LICENSE)
-
-第三方开发技能、Spec Kit、字体及网页依赖各有原作者与许可。安装包内的 `dist/web/third-party-licenses.md` 收录网页构建所用依赖，另附 Vue Flow 已内嵌依赖的声明。[开发技能来源](.agents/README.md) · [Spec Kit 许可证](.specify/LICENSE-SpecKit.txt) · [补充第三方声明](THIRD-PARTY-NOTICES.md)
+回味代码、产品 Skill、文档、设计和开发记录采用 [MIT 许可](LICENSE)。网页构建依赖见包内 `dist/web/third-party-licenses.md`，其他归属见[第三方声明](THIRD-PARTY-NOTICES.md)。[项目开发与现行规格](https://github.com/pioneer666-user/aftertaste-reader/blob/dev/AGENTS.md)。
