@@ -217,6 +217,13 @@ try {
   await openByClick(tokenizer, 118);
   const area = await pane.boundingBox();
   const scroll = id => panel(id).locator('.source-scroll');
+  const focusable = id => panel(id).locator('.loop-source-header button, .source-scroll').evaluateAll(controls =>
+    controls.map(control => {
+      control.focus({ preventScroll: true });
+      const focused = document.activeElement === control;
+      if (focused) control.blur();
+      return focused;
+    }));
   await scroll(lexer.id).evaluate(el => { el.scrollTop = el.scrollHeight; });
   const line496 = panel(tokenizer.id).locator('.source-line').nth(496 - tokenizer.start);
   await line496.evaluate(line => {
@@ -316,13 +323,14 @@ try {
   await panRight(1);
   const away = await readPlacement();
   await page.screenshot({ path: path.join(run, 'pan-away.png') });
+  const focusAway = await Promise.all(expected.map(({ id }) => focusable(id)));
   await panRight(-1);
   await panRight(-1);
   const returned = await readPlacement();
   await page.screenshot({ path: path.join(run, 'pan-returned.png') });
   const overlap = box => Math.max(0, Math.min(box.x + box.width, area.x + area.width) - Math.max(box.x, area.x)) *
     Math.max(0, Math.min(box.y + box.height, area.y + area.height) - Math.max(box.y, area.y));
-  report.pan = { area, firstPlacement, before, away, returned, overlapAway: away.panels.map(({ box }) => overlap(box)) };
+  report.pan = { area, firstPlacement, before, away, returned, focusAway, overlapAway: away.panels.map(({ box }) => overlap(box)) };
   assert.equal(away.zoom, before.zoom);
   assert.deepEqual(report.pan.overlapAway, [0, 0], 'Both source windows must completely leave the drawing area');
   near(before.panels[0].box.x, firstPlacement.panels[0].box.x, 'Untouched window x');
@@ -332,8 +340,12 @@ try {
   assert.equal(await pane.evaluate(el => getComputedStyle(el).overflow), 'clip');
   verifyPosition(away, before);
   verifyReturn(returned, before);
+  assert.deepEqual(focusAway, [[false, false], [false, false]], 'Offscreen controls cannot take keyboard focus');
+  for (const { id } of expected) {
+    assert.deepEqual(await focusable(id), [true, true], id + ' controls are focusable again after returning');
+  }
   assert.ok(await visible496());
-  report.checks.push('首开窗与拖过右边缘的窗均完全离屏；平移往返保留窗、尺寸、滚动、第 496 行及两端归属');
+  report.checks.push('首开窗与拖过右边缘的窗完全离屏时不接收焦点；平移往返保留窗口、尺寸、滚动、第 496 行及引线归属，恢复键盘操作');
 
   const zoomIn = graph.getByRole('button', { name: '放大画布' });
   const zoomOut = graph.getByRole('button', { name: '缩小画布' });

@@ -231,6 +231,6 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 
 - [x] T069 [US9] 在 `tests/browser/loop-node-source.mjs` 增加 Marked 双窗离屏往返断言并复现基线。
 - [x] T070 [US9] 在 `src/web/LoopNodeSource.vue` 只做一次首开选位，按相对节点的画布偏移投影窗与引线（FR-025）。
-- [ ] T071 [US9] 运行 `tests/browser/loop-node-source.mjs` 及受影响回归，检查非初始缩放摆放、位置及滚动复原和短分屏入口；固定桌面试读构建及三段画面（SC-024）。
+- [x] T071 [US9] 运行 `tests/browser/loop-node-source.mjs` 的双窗跨屏段及受影响回归，检查非初始缩放摆放、位置及滚动复原、焦点与短分屏入口；固定桌面试读构建及三段画面（SC-024）。
 
 **Dependencies & Execution Order** T069 定下可观察预期，T070 修复后按 T071 验证并交回。
