@@ -1,7 +1,7 @@
 export type Language = 'zh-CN' | 'en';
 
 const chinese: Record<string, string> = {
-  tutorialStart: '开始教程', tutorialBack: '上一步', tutorialNext: '下一步', tutorialDone: '完成', tutorialExit: '退出教程',
+  tutorialStart: '开始教程', tutorialBack: '上一步', tutorialNext: '下一步', tutorialDone: '完成', tutorialExit: '退出教程', tutorialExitShort: '退出',
   tutorialSkip: '跳过动画', tutorialDemoDone: '演示并完成', tutorialDemo: '正在代演', tutorialSettled: '已确认', tutorialPickup: '已领取',
   loopCards: '闭环卡片', cardsCopy: '复制卡片内容', cardsConsume: '交出', cardsShow: '出示后保留', cardsReceive: '所得', cardsDestination: '去向',
   cardsConfirm: '确认交换', cardsCancel: '取消', cardsFull: '展开全文', cardsLess: '收起全文', cardsClose: '关闭', cardsHand: '手牌',
@@ -157,7 +157,7 @@ const chinese: Record<string, string> = {
 };
 
 const english: Record<string, string> = {
-  tutorialStart: 'Start tutorial', tutorialBack: 'Previous', tutorialNext: 'Next', tutorialDone: 'Finish', tutorialExit: 'Exit tutorial',
+  tutorialStart: 'Start tutorial', tutorialBack: 'Previous', tutorialNext: 'Next', tutorialDone: 'Finish', tutorialExit: 'Exit tutorial', tutorialExitShort: 'Exit',
   tutorialSkip: 'Skip animation', tutorialDemoDone: 'Demonstrate and finish', tutorialDemo: 'Demonstrating', tutorialSettled: 'Confirmed', tutorialPickup: 'Collected',
   loopCards: 'Loop cards', cardsCopy: 'Copy card content', cardsConsume: 'Give up', cardsShow: 'Show and keep', cardsReceive: 'Receive', cardsDestination: 'Destination',
   cardsConfirm: 'Confirm exchange', cardsCancel: 'Cancel', cardsFull: 'Read more', cardsLess: 'Show less', cardsClose: 'Close', cardsHand: 'Hand',

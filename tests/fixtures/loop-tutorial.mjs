@@ -8,7 +8,7 @@ export const sample = async name => JSON.parse(await readFile(new URL(name, exam
 export const stockTutorial = JSON.parse(await readFile(new URL('./stock-tutorial.json', import.meta.url), 'utf8'));
 
 export async function createTutorialProject(prefix, withTrades = false) {
-  const root = path.join(repository, withTrades ? '.local/D066' : '.local/D065');
+  const root = process.env.AFTERTASTE_TUTORIAL_RUNS ?? path.join(repository, withTrades ? '.local/D066' : '.local/D065');
   await mkdir(root, { recursive: true });
   const run = await mkdtemp(path.join(root, prefix + '-'));
   const project = path.join(run, 'project');

@@ -5,7 +5,7 @@ import { repository } from './dependency-canvas.mjs';
 import { buildCardsProject } from './loop-cards.mjs';
 
 export async function createAnswerTutorial(prefix) {
-  const root = path.join(repository, '.local/D066');
+  const root = process.env.AFTERTASTE_TUTORIAL_RUNS ?? path.join(repository, '.local/D066');
   await mkdir(root, { recursive: true });
   const run = await mkdtemp(path.join(root, prefix + '-'));
   const { projectRoot: project, commit } = await buildCardsProject(run);

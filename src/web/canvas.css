@@ -752,13 +752,87 @@
 .tutorial-controls {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px; pointer-events: auto; margin-left: auto;
   padding: 3px; color: var(--text); background: var(--paper); font-size: 13px;
-  --corner-size: var(--corner-control); border-radius: calc(var(--corner-size) * var(--corner-radius-scale)); corner-shape: squircle;
 }
+.loop-canvas-heading .tutorial-controls { --corner-size: var(--corner-control); border-radius: calc(var(--corner-size) * var(--corner-radius-scale)); corner-shape: squircle; }
 .tutorial-controls button { min-height: 32px; padding-inline: 10px; white-space: nowrap; }
-.tutorial-controls span { padding-inline: 6px; font-variant-numeric: tabular-nums; }
 .tutorial-controls .tutorial-primary { color: var(--on-action); background: var(--action); border-color: var(--action); }
 .loop-canvas-heading:has(.tutorial-controls) { justify-content: flex-start; z-index: 6; }
 .loop-canvas-heading:has(.tutorial-controls) .loop-overview-link { flex-shrink: 1; min-width: 0; }
 @media (max-width: 760px) { .loop-canvas-heading:has(.tutorial-controls) { flex-wrap: wrap; } }
 
-.canvas-workspace:has(.tutorial-controls) .cards-rope { top: 46px; }
+.canvas-workspace:has(.loop-canvas-heading .tutorial-controls) .cards-rope { top: 46px; }
+.loop-canvas-heading.heading-beside-rope { right: calc(var(--reader-edge) + 12px); }
+.heading-beside-rope .loop-overview-link { max-width: calc((100% - var(--cards-rope-width)) / 2 - 10px); }
+.canvas-detail-slot { display: contents; }
+.tutorial-footer {
+  position: absolute; z-index: 6; inset: auto var(--reader-edge) 8px 0; pointer-events: none;
+  display: grid; justify-items: center; align-items: end; gap: 12px; container-type: inline-size;
+  grid-template-rows: auto minmax(clamp(72px, 12vh, 120px), auto);
+}
+.tutorial-footer > .loop-relations {
+  position: static; transform: none; pointer-events: auto;
+  max-width: calc(100% - 20px); max-height: 16vh;
+}
+.tutorial-footer > .loop-relations:not(.edge-details) { flex-direction: row; }
+.tutorial-bottom {
+  margin: 0; width: max-content; max-width: calc(100% - 24px); justify-content: center; flex-wrap: nowrap;
+  padding: 7px 9px 7px 16px; gap: 6px 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--action) 16%, transparent);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--shadow-ink) 11%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
+}
+.tutorial-count { font: 600 12px/1.3 "Cascadia Code", ui-monospace, monospace; color: var(--action); white-space: nowrap; }
+.tutorial-dots {
+  display: flex; align-items: center; width: calc(12px * var(--step-count) + 8px);
+  max-width: min(28%, 180px); gap: min(5px, calc(45% / var(--step-count)));
+}
+.tutorial-dots i { width: 7px; height: 7px; border-radius: 999px; background: color-mix(in srgb, var(--action) 22%, var(--paper)); }
+.tutorial-dots .past { background: color-mix(in srgb, var(--action) 52%, var(--paper)); }
+.tutorial-dots .current { width: 20px; background: var(--action); }
+.tutorial-bottom .tutorial-step-title {
+  box-sizing: content-box; min-width: 124px; max-width: 40%; padding-inline: 12px;
+  border-inline: 1px solid color-mix(in srgb, var(--text) 12%, transparent); font-size: 13px; font-weight: 500; line-height: 18px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tutorial-bottom button {
+  display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border: 1px solid transparent;
+  border-radius: 999px; background: transparent; color: var(--secondary); font-size: 12.5px; font-weight: 500;
+}
+.tutorial-bottom button:not(.tutorial-primary):enabled:hover { color: var(--text); background: var(--hover); }
+.tutorial-bottom button:disabled { opacity: .36; cursor: not-allowed; }
+.tutorial-bottom .tutorial-primary { padding-inline: 15px; color: var(--on-action); background: var(--action); box-shadow: 0 2px 8px color-mix(in srgb, var(--action) 20%, transparent); }
+.tutorial-bottom .tutorial-primary:enabled:hover { background: var(--action-hover); }
+.tutorial-bottom .tutorial-primary.skipping::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--on-action); }
+.tutorial-bottom .tutorial-exit { padding-inline: 10px; color: var(--muted); }
+@container (max-width: 590px) {
+  .tutorial-bottom { column-gap: 6px; }
+  .tutorial-bottom .tutorial-step-title { min-width: 0; }
+}
+@container (max-width: 430px) {
+  .tutorial-bottom { flex-wrap: wrap; padding: 6px 10px; border-radius: var(--corner-panel); }
+  .tutorial-bottom .tutorial-step-title { flex: 1 0 44%; max-width: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tutorial-dots i { transition: width 280ms cubic-bezier(.22, 1, .36, 1), background-color 240ms ease-out; }
+  .tutorial-bottom button { transition: background-color 180ms ease-out, color 180ms ease-out, transform 180ms cubic-bezier(.34, 1.24, .64, 1); }
+  .tutorial-bottom button:enabled:active { transform: scale(.95); }
+  .tutorial-primary.skipping::before { animation: tutorial-skip-pulse 1s ease-in-out infinite; }
+  @keyframes tutorial-skip-pulse { 50% { opacity: .3; } }
+}
+.edge-ink[data-tutorial-history] .vue-flow__edge-path { opacity: .67; }
+.foreground-edges .awaiting-reveal { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .foreground-edges g { transition: opacity 140ms ease-out; }
+  .tutorial-emerge { animation: tutorial-branch-in 220ms ease-out; }
+  @keyframes tutorial-branch-in { from { opacity: .15; transform: translateY(5px); } }
+}
+@media (max-width: 1200px) {
+  .canvas-workspace:not(.reader-stowed) .tutorial-footer { grid-template-rows: auto minmax(var(--dock-clearance), auto); }
+  .canvas-workspace:not(.reader-stowed) .tutorial-footer > .loop-relations { justify-self: end; max-width: calc(100% - 232px); }
+}
+@media (max-width: 760px) {
+  .tutorial-footer { padding-bottom: var(--dock-edge); grid-template-rows: auto minmax(38px, auto); }
+  .canvas-workspace:not(.reader-stowed) .tutorial-footer { grid-template-rows: auto minmax(38px, auto); }
+  .canvas-workspace:not(.reader-stowed) .tutorial-footer > .loop-relations { justify-self: center; max-width: calc(100% - 12px); }
+  .loop-canvas .canvas-workspace:has(.tutorial-bottom) { --reader-width: min(45%, 310px); }
+}

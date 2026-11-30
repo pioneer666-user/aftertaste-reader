@@ -54,7 +54,7 @@ try {
   const button = name => nav.getByRole('button', { name, exact: true });
   const start = () => button('开始教程').click();
   const exit = () => button('退出教程').click();
-  const count = i => nav.getByText(i + ' / 4', { exact: true }).waitFor();
+  const count = i => nav.getByText(String(i).padStart(2, '0') + ' / 04', { exact: true }).waitFor();
   const phase = name => page.waitForFunction(name => [...document.querySelectorAll('.cards-layer')].some(el =>
     el.offsetWidth && el.dataset.demoPhase === name), name, { polling: 'raf' });
   const popup = graph.locator('.card-dialog'), confirm = () => popup.locator('.accept').click();
@@ -97,7 +97,7 @@ try {
           const label = await nav.evaluate(el => el.contains(document.activeElement) && document.activeElement.textContent);
           if (label) found.add(label);
         }
-        assert.deepEqual([...found].sort(), ['上一步','下一步','退出教程'].sort());
+        assert.deepEqual([...found].sort(), ['上一步','下一步','退出'].sort());
       }
       if (mode === 'manual') await confirm();
     } else {
@@ -145,6 +145,34 @@ try {
   }
   results.push('确认前后分别退出或回退，旧回调到期后复查，退出前的普通窗口仍可确认');
 
+  await start(); await nextStep(2); await next.click();
+  await page.waitForFunction(() => {
+    const result = document.querySelector('.cards-layer[data-demo-phase="result"]');
+    const active = id => result?.querySelector('[data-token="' + id + '"]')?.getAnimations()[0]?.effect?.getComputedTiming().progress;
+    const first = active('record');
+    return first != null && first > 0 && active('removed') === 0;
+  }, undefined, { polling: 'raf' });
+  await button('退出教程').press('Enter'); await page.waitForTimeout(2200);
+  await button('开始教程').waitFor(); await hand('guide','record','removed');
+  results.push('第一张所得在飞、第二张尚在延迟内退出，两张实有所得留绳，延迟切步取消');
+
+  await page.setViewportSize({ width: 960, height: 780 });
+  await start(); await nextStep(2); await nextStep(3); await popup.waitFor();
+  const pin = await token('record').evaluate(el => el.style.left);
+  await confirm();
+  await token('receipt').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  assert.equal(await token('record').evaluate(el => el.style.left), pin);
+  for (const id of ['record','receipt']) {
+    assert.ok(await token(id).evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector('.token-title b'));
+      const box = range.getBoundingClientRect();
+      return [.1, .5, .9].every(at => el.contains(document.elementFromPoint(box.x + at * box.width, box.y + box.height / 2)));
+    }), id + ' title remains readable');
+  }
+  await exit(); await page.setViewportSize({ width: 1440, height: 900 });
+  results.push('960 × 780 出示后原挂点不动，成绩与回执标题左中右均可命中本卡');
+
   // Hold a real pointer capture while navigating with the keyboard.
   await start(); await nextStep(2); await page.waitForTimeout(400);
   await drag('raw','normalize',false);
@@ -181,7 +209,7 @@ try {
   await openReader(page, reader.url + '#aftertaste-loop/practice/receive');
   for (const fast of [false, true]) {
     const prior = await sounds();
-    await start(); await nav.getByText('1 / 1', { exact: true }).waitFor();
+    await start(); await nav.getByText('01 / 01', { exact: true }).waitFor();
     await deal(); await token('raw').click();
     await drag('raw','receive'); await confirm(); await hand('guide');
     assert.deepEqual(await graph.locator('.ground').evaluateAll(els => els.map(el => el.dataset.token)), ['receipt']);
@@ -203,13 +231,35 @@ try {
 
   const stock = await createTutorialProject('stock', true);
   reader = await startTestReader(stock.project, 0);
+  await openReader(page, reader.url + '#aftertaste-loop/stock-checkout/start');
+  await start();
+  await node('start').click();
+  const relations = graph.locator('.loop-relations');
+  await relations.waitFor();
+  const controlsBox = await nav.boundingBox(), relationsBox = await relations.boundingBox();
+  assert.ok(controlsBox.y + controlsBox.height + 8 <= relationsBox.y);
+  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-card h2').innerText());
+  assert.equal(await graph.locator('.cards-rope').evaluate(el => getComputedStyle(el).top), '4px');
+  await next.click();
+  await graph.locator('[data-tutorial-step="predict"]').waitFor();
+  await page.waitForTimeout(390);
+  const prediction = await graph.locator('.tutorial-card').elementHandle();
+  await next.click();
+  await graph.locator('[data-step="reject"]').waitFor();
+  assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
+  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-card h2').innerText());
+  await button('上一步').press('Enter'); await quiet();
+  assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
+  assert.equal(await node('reject').count(), 0);
+  await exit();
+  results.push('同焦点揭晓中回预测，原浮卡外框保留，过期答案和拒绝分支未再出现');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openReader(page, reader.url + '#aftertaste-loop/stock-checkout/start');
   await start(); await next.click(); await next.click(); await next.click();
   await hand('request-three'); await next.click(); await phase('result');
-  await hand('rejected-receipt'); await nav.getByText('5 / 6').waitFor(); await hand('request-two');
+  await hand('rejected-receipt'); await nav.getByText('05 / 06').waitFor(); await hand('request-two');
   await button('上一步').click(); await hand('request-three');
-  await next.click(); await next.click(); await nav.getByText('5 / 6').waitFor();
+  await next.click(); await next.click(); await nav.getByText('05 / 06').waitFor();
   await next.click(); await next.click(); await button('开始教程').waitFor();
   await hand('reserved-receipt');
   results.push('减少动态下拒绝回执落稳、下一轮换手、回退重试和末步快进');

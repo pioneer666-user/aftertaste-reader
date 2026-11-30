@@ -9,7 +9,7 @@ import { useReadingSelection } from './reading-selection.js';
 import type { NoteQuote } from '../core/notes.js';
 import { renderMarkdown } from './markdown.js';
 
-const props = withDefaults(defineProps<{ reading: ReadingLoop; language: Language; selected: string; legendSelected?: boolean; panelOpen: boolean; active?: boolean }>(), {
+const props = withDefaults(defineProps<{ reading: ReadingLoop; language: Language; selected: string; legendSelected?: boolean; panelOpen: boolean; active?: boolean; tutorial?: boolean }>(), {
   legendSelected: false,
   active: true,
 });
@@ -143,7 +143,7 @@ watchPostEffect(onCleanup => {
     if (!trigger || !inspector) return;
     const anchor = inspector.getBoundingClientRect();
     const desiredWidth = Math.min(520, Math.max(320, window.innerWidth * .38));
-    inlineSource.value = window.innerWidth <= 760 || anchor.left < desiredWidth + 16;
+    inlineSource.value = !!props.tutorial || window.innerWidth <= 760 || anchor.left < desiredWidth + 16;
     const panel = sourcePanel.value;
     if (!panel) return;
     if (inlineSource.value) {

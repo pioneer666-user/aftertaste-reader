@@ -192,13 +192,35 @@ const loop = computed(() => reading.value && 'result' in reading.value ? reading
 const lesson = computed(() => reading.value && 'tutorial' in reading.value ? reading.value.tutorial : undefined);
 const stepIndex = ref(-1);
 const tutorialStep = computed(() => lesson.value?.steps[stepIndex.value]);
+const copyIndex = ref(-1);
+const tutorialCopy = computed(() => lesson.value?.steps[copyIndex.value]);
+const tutorialFooter = ref<HTMLElement>();
+const tutorialClearance = ref(0);
+watchPostEffect(cleanup => {
+  const footer = tutorialFooter.value;
+  if (!footer || !tutorialStep.value) { tutorialClearance.value = 0; return; }
+  const measure = () => { tutorialClearance.value = footer.offsetHeight + 16; };
+  const observer = new ResizeObserver(measure);
+  observer.observe(footer);
+  measure();
+  cleanup(() => observer.disconnect());
+});
+const emergingNodes = shallowRef(new Set<string>());
+const waitingEdges = shallowRef(new Set<string>());
+let edgeBeat = 0, copyBeat = 0;
+function clearReveal() {
+  clearTimeout(edgeBeat);
+  clearTimeout(copyBeat);
+  emergingNodes.value = new Set();
+  waitingEdges.value = new Set();
+}
 const tutorialFocus = computed(() => {
   const focus = tutorialStep.value?.focus;
   return focus ? ('node' in focus ? focus.node : legendKey(focus.legend)) : '';
 });
-const tutorialPreview = computed(() => loop.value?.loop.nodes.find(n => n.id === tutorialStep.value?.preview));
+const tutorialPreview = computed(() => loop.value?.loop.nodes.find(n => n.id === tutorialCopy.value?.preview));
 const tutorialSource = computed(() => {
-  const step = tutorialStep.value;
+  const step = tutorialCopy.value;
   const id = step?.preview ?? (step && 'node' in step.focus ? step.focus.node : undefined);
   return loop.value?.loop.nodes.find(n => n.id === id && n.lines)?.id;
 });
@@ -670,6 +692,10 @@ async function load(mode: 'normal' | 'refresh' | 'discard' = 'normal') {
 }
 
 const anchor = computed(() => mapNodes.value.find(n => n.id === nodeId(tutorialFocus.value)));
+const comparisonNodes = computed(() => {
+  const ids = new Set(tutorialStep.value?.background.flatMap(e => [nodeId(e.from), nodeId(e.to)]));
+  return mapNodes.value.filter(n => n !== anchor.value && ids.has(n.id));
+});
 let navigationGeneration = 0, cameraFrame = 0, moveGeneration = 0, dragDuringTutorial = false;
 function cancelCamera() {
   cancelAnimationFrame(cameraFrame);
@@ -704,6 +730,9 @@ function goToStep(index: number) {
   const step = lesson.value?.steps[index];
   if (!props.active || !layout.value || !step || !ready.value || loading.value) return;
   const previousFocus = tutorialFocus.value;
+  const previousIndex = stepIndex.value;
+  const before = visibility.value;
+  clearReveal();
   cancelCamera();
   navigationGeneration++;
   emit('readingChoice');
@@ -714,7 +743,7 @@ function goToStep(index: number) {
   stepIndex.value = index;
   if (lesson.value?.usesCards) {
     cardsOpen.value = true;
-    cardTable.value?.enterStep(step);
+    cardTable.value?.enterStep(step, previousIndex >= 0 && index === previousIndex + 1);
   } else cardTable.value?.interrupt();
   exampleName.value = '';
   disclosure.value = undefined;
@@ -722,6 +751,15 @@ function goToStep(index: number) {
   clearSelection();
   selectedEdgeId.value = '';
   layout.value = { ...layout.value, expanded: step.open_switches.map(legendKey) };
+  const forward = previousIndex >= 0 && index === previousIndex + 1;
+  const newEdges = step.highlight.filter(e => !before.edge(e.from, e.to));
+  if (forward && newEdges.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    emergingNodes.value = new Set(nodes.value.filter(n => !before.node(n.key)).map(n => n.key));
+    waitingEdges.value = new Set(newEdges.map(e => edgeId(e.from, e.to)));
+    edgeBeat = window.setTimeout(() => { waitingEdges.value = new Set(); }, 240);
+    copyIndex.value = previousFocus === tutorialFocus.value ? previousIndex : -1;
+    copyBeat = window.setTimeout(() => { copyIndex.value = index; }, 480);
+  } else copyIndex.value = index;
   render();
   cameraFrame = requestAnimationFrame(() => frameStep(previousFocus === tutorialFocus.value));
 }
@@ -743,6 +781,8 @@ function finishTutorialGestures() {
 }
 function endTutorial() {
   if (stepIndex.value < 0) return;
+  clearReveal();
+  copyIndex.value = -1;
   finishTutorialGestures();
   cancelCamera();
   navigationGeneration++;
@@ -1184,6 +1224,7 @@ onMounted(() => {
   initialLoad = load();
 });
 onUnmounted(() => {
+  clearReveal();
   navigationGeneration++;
   cancelCamera();
   clearTimeout(pulseTimer);
@@ -1219,7 +1260,8 @@ onUnmounted(() => {
       <p v-if="reading && !hasNodes" class="canvas-empty">{{ t('canvasEmpty') }}</p>
     </div>
 
-    <div v-if="!loopId || reading" v-show="!loopId || hasNodes" class="canvas-workspace" :class="{ 'reader-stowed': loopId && !panelOpen }">
+    <div v-if="!loopId || reading" v-show="!loopId || hasNodes" class="canvas-workspace" :class="{ 'reader-stowed': loopId && !panelOpen }"
+      :style="tutorialStep ? { '--tutorial-clearance': tutorialClearance + 'px' } : undefined">
       <dialog ref="rearrangeDialog" class="rearrange-dialog" :aria-labelledby="flowId + '-rearrange-title'"
         :aria-describedby="flowId + '-rearrange-body'" @keydown.esc.stop>
         <h2 :id="flowId + '-rearrange-title'">{{ t('canvasRearrangeTitle') }}</h2>
@@ -1282,17 +1324,11 @@ onUnmounted(() => {
           <p v-if="routeProblem" role="alert">{{ problemText(language, routeProblem).message }} · {{ routeProblem.code }}</p>
           <p v-else-if="routeIssue || !route" role="status">{{ routeIssue || t('loading') }}</p>
         </section>
-        <div v-else :class="{ 'loop-canvas-heading': loop }">
+        <div v-else :class="{ 'loop-canvas-heading': loop, 'heading-beside-rope': tutorialStep && cardsOpen && loop?.cards }">
           <button v-if="loop" type="button" class="loop-overview-link" :title="loop.loop.title" :inert="toolsCovered"
             :aria-label="t('loopOpenOverview') + ' · ' + loop.loop.title" @click="panelOpen = true; clearDetail()">{{ loop.loop.title }}</button>
-          <nav v-if="lesson" class="tutorial-controls" :inert="toolsCovered" :aria-label="lesson.title">
-            <template v-if="tutorialStep">
-              <span aria-live="polite">{{ stepIndex + 1 }} / {{ lesson.steps.length }}</span>
-              <button type="button" :disabled="!stepIndex" @click="goToStep(stepIndex - 1)">{{ t('tutorialBack') }}</button>
-              <button type="button" class="tutorial-primary" @keydown.enter="$event.repeat && $event.preventDefault()" @click="nextStep">{{ t(cardTable?.playing ? 'tutorialSkip' : stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : tutorialStep.trade && !cardTable?.completed ? 'tutorialDemoDone' : 'tutorialDone') }}</button>
-              <button type="button" @click="endTutorial">{{ t('tutorialExit') }}</button>
-            </template>
-            <button v-else type="button" class="tutorial-primary" :disabled="!editable || !idle" :title="lesson.title" @click="goToStep(0)">{{ t('tutorialStart') }}</button>
+          <nav v-if="lesson && !tutorialStep" class="tutorial-controls" :inert="toolsCovered" :aria-label="lesson.title">
+            <button type="button" class="tutorial-primary" :disabled="!editable || !idle" :title="lesson.title" @click="goToStep(0)">{{ t('tutorialStart') }}</button>
           </nav>
           <span v-if="example" class="example-caption" :title="example.name">{{ example.name }}</span>
           <p v-else-if="!lesson && !loop?.loop.examples?.length" class="canvas-node-hint">{{ t('canvasNodeHint') }}</p>
@@ -1331,7 +1367,7 @@ onUnmounted(() => {
             <DependencyCard v-if="!loopId" :label="data.key" :kind="data.analysis" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)) }" :data-file="data.key" v-bind="memberAttributes(data.key)"
               :status="t(data.analysis === 'unreviewed' ? 'canvasReviewPending' : 'canvasReviewed')"
               :aria-pressed="selected === data.key" :data-box-selected="picked.has(data.key) || undefined" @click="selectDetail(data.key)" />
-            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)),
+            <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)), 'tutorial-emerge': emergingNodes.has(data.key),
               'trade-eligible': cardTable?.matches.has(data.key) || cardTable?.guideNode === data.key, 'trade-hover': cardTable?.hovered === data.key }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
               :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation)">
               <small class="loop-node-number">{{ String(data.order + 1).padStart(2, '0') }}<template v-if="data.entry"> · {{ t('loopEntry') }}</template></small>
@@ -1376,7 +1412,7 @@ onUnmounted(() => {
           </template>
           <template #zoom-pane>
             <svg v-if="foregroundEdges.length || edgeLabels.length" class="foreground-edges" aria-hidden="true">
-              <g v-for="edge in foregroundEdges" :key="edge.id" :style="{ color: edge.data.accent }">
+              <g v-for="edge in foregroundEdges" :key="edge.id" :class="{ 'awaiting-reveal': waitingEdges.has(edge.id) }" :style="{ color: edge.data.accent }">
                 <path v-if="edge.data.onRoute" class="route-band" :d="routes.get(edge.id)" />
                 <path v-if="edge.id === focusedEdgeId" class="edge-focus-ring" :d="routes.get(edge.id)" />
                 <path :d="routes.get(edge.id)" :class="{ 'library-use': edge.source.startsWith('legend:'), 'selected-curve': edge.id === selectedEdgeId }"
@@ -1384,7 +1420,7 @@ onUnmounted(() => {
                 <path v-if="edge.id === previewEdge" class="preview-trace" :d="routes.get(edge.id)" pathLength="100" />
                 <circle v-if="edge.id === selectedEdgeId" :cx="curves.get(edge.id)?.start.x" :cy="curves.get(edge.id)?.start.y" r="4" />
               </g>
-              <g v-for="item in edgeLabels" :key="'label-' + item.id" class="edge-label" :style="{ color: item.color }"
+              <g v-for="item in edgeLabels" :key="'label-' + item.id" class="edge-label" :class="{ 'awaiting-reveal': waitingEdges.has(item.id) }" :style="{ color: item.color }"
                 :transform="'translate(' + item.x + ' ' + item.y + ') scale(' + 1 / viewport.zoom + ')'">
                 <rect :x="-item.width / 2" y="-10" :width="item.width" height="20" rx="5" />
                 <text text-anchor="middle" dy="4">{{ item.label }}</text>
@@ -1396,8 +1432,9 @@ onUnmounted(() => {
             :lit="litNode === edge.source || litNode === edge.target" :active="selectedEdgeId === edge.id"
             @keydown.esc.stop="selectedEdge && closeEdge()" @keyboard-focus="focusedEdgeId = $event ? edge.id : ''" @inspect="selectEdge(edge.id)" /></template>
         </VueFlow>
-        <LoopTutorialCard v-if="tutorialStep && anchor && !toolsCovered" :key="tutorialStep.id" :step="tutorialStep" :anchor="anchor"
-          :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height" :language="language"
+        <LoopTutorialCard v-if="tutorialStep && tutorialCopy && anchor && !toolsCovered" :key="tutorialFocus" :step="tutorialCopy" :anchor="anchor"
+          :dragging="dragging" :cards-open="cardsOpen" :panel-open="panelOpen" :neighbors="comparisonNodes"
+          :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height" :clearance="tutorialClearance" :language="language"
           :preview="tutorialPreview" :source-id="tutorialSource" @source="readAnnotation($event, true)" />
         <SwitchDirections v-if="switches.length" v-show="active" :source="disclosure?.id"
           :targets="disclosedPoints" :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height"
@@ -1442,23 +1479,35 @@ onUnmounted(() => {
           </div>
         </div>
       </section>
-      <LoopCards v-if="loop?.cards && graphArea" ref="cardTable" :deck="loop.cards" :graph="graphArea" :language="language"
-        :visible="cardsOpen && active && !toolsCovered" @busy="cardsBusy = $event" @advance="advanceStep" />
-      <section v-if="selectedEdge && !groupEditor" class="canvas-panel canvas-panel-compact edge-details"
-        :class="{ 'loop-relations': loopId }" :aria-label="t('canvasRelationshipDetails')" :inert="toolsCovered" @keydown.esc.stop="closeEdge">
-        <div class="canvas-summary">
-          <div class="canvas-summary-heading">
-            <h2>{{ selectedEdge.data.from }} → {{ selectedEdge.data.to }}</h2>
-            <p v-if="selectedEdge.data.label" class="detail-edge-label">{{ selectedEdge.data.label }}</p>
-            <p class="edge-reason">{{ selectedEdge.data.reason }}</p>
+      <div ref="tutorialFooter" :class="tutorialStep ? 'tutorial-footer' : 'canvas-detail-slot'">
+        <nav v-if="lesson && tutorialStep" class="tutorial-controls tutorial-bottom" :inert="toolsCovered" :aria-label="lesson.title">
+          <span class="tutorial-count" aria-live="polite">{{ String(stepIndex + 1).padStart(2, '0') }} / {{ String(lesson.steps.length).padStart(2, '0') }}</span>
+          <div class="tutorial-dots" aria-hidden="true" :style="{ '--step-count': lesson.steps.length }">
+            <i v-for="(step, index) in lesson.steps" :key="step.id" :class="{ current: index === stepIndex, past: index < stepIndex }"></i>
           </div>
-          <div class="canvas-summary-actions"><button type="button" class="canvas-clear-detail" :aria-label="t('canvasClearSelection')" @click="closeEdge">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-          </button></div>
-        </div>
-      </section>
-      <LoopRelations v-else-if="loop && selected && !selectedLegend && !groupEditor" :loop="loop.loop" :selected="selected"
-        :panel-open="panelOpen" :language="language" @toggle="panelOpen = !panelOpen" :inert="toolsCovered" @select="selectDetail" />
+          <span class="tutorial-step-title" :title="tutorialCopy?.title">{{ tutorialCopy?.title }}</span>
+          <button type="button" :disabled="!stepIndex" @click="goToStep(stepIndex - 1)">{{ t('tutorialBack') }}</button>
+          <button type="button" class="tutorial-primary" :class="{ skipping: cardTable?.playing }" @keydown.enter="$event.repeat && $event.preventDefault()" @click="nextStep">{{ t(cardTable?.playing ? 'tutorialSkip' : stepIndex + 1 < lesson.steps.length ? 'tutorialNext' : tutorialStep.trade && !cardTable?.completed ? 'tutorialDemoDone' : 'tutorialDone') }}</button>
+          <button type="button" class="tutorial-exit" :aria-label="t('tutorialExit')" @click="endTutorial">{{ t('tutorialExitShort') }}</button>
+        </nav>
+        <section v-if="selectedEdge && !groupEditor" class="canvas-panel canvas-panel-compact edge-details"
+          :class="{ 'loop-relations': loopId }" :aria-label="t('canvasRelationshipDetails')" :inert="toolsCovered" @keydown.esc.stop="closeEdge">
+          <div class="canvas-summary">
+            <div class="canvas-summary-heading">
+              <h2>{{ selectedEdge.data.from }} → {{ selectedEdge.data.to }}</h2>
+              <p v-if="selectedEdge.data.label" class="detail-edge-label">{{ selectedEdge.data.label }}</p>
+              <p class="edge-reason">{{ selectedEdge.data.reason }}</p>
+            </div>
+            <div class="canvas-summary-actions"><button type="button" class="canvas-clear-detail" :aria-label="t('canvasClearSelection')" @click="closeEdge">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button></div>
+          </div>
+        </section>
+        <LoopRelations v-else-if="loop && selected && !selectedLegend && !groupEditor" :loop="loop.loop" :selected="selected"
+          :panel-open="panelOpen" :language="language" @toggle="panelOpen = !panelOpen" :inert="toolsCovered" @select="selectDetail" />
+      </div>
+      <LoopCards v-if="loop?.cards && graphArea" ref="cardTable" :deck="loop.cards" :graph="graphArea" :language="language" :clearance="tutorialClearance"
+        :visible="cardsOpen && active && !toolsCovered" @busy="cardsBusy = $event" @advance="advanceStep" />
       <button v-if="loop" type="button" class="loop-reader-toggle" :aria-expanded="panelOpen" :aria-controls="flowId + '-inspector'"
         :aria-label="t(panelOpen ? 'loopCollapse' : 'loopExpand')" :inert="toolsCovered"
         @click="panelOpen = !panelOpen"><span aria-hidden="true">{{ panelOpen ? '›' : '‹' }}</span></button>
@@ -1476,7 +1525,7 @@ onUnmounted(() => {
             <span aria-hidden="true" class="loop-nav-tip">{{ item.title }}</span>
           </button>
         </nav>
-        <LoopReading v-if="loop" ref="readingPanel" :reading="loop" :language="language" :selected="selected" :active="active" :panel-open="panelOpen" :legend-selected="!!selectedLegend" @select="selectDetail" @add-to-notes="emit('addToNotes', $event)" />
+        <LoopReading v-if="loop" ref="readingPanel" :reading="loop" :language="language" :selected="selected" :active="active" :panel-open="panelOpen" :tutorial="!!tutorialStep" :legend-selected="!!selectedLegend" @select="selectDetail" @add-to-notes="emit('addToNotes', $event)" />
         <template v-if="!loopId && hasSelection && !groupEditor">
           <section class="canvas-summary" :aria-label="t(selectedNode ? 'canvasSelected' : 'canvasSelectedLibrary')"
             @keydown.esc.stop="clearDetail()">
