@@ -33,13 +33,34 @@ const mixedProject = path.join(run, 'mixed');
 await createSourceProject(mixedProject);
 const longPath = 'inventory'.repeat(13) + '.mjs';
 await writeFile(path.join(mixedProject, longPath), checkoutLines.join('\n'));
-git(mixedProject, 'add', '--', longPath);
-git(mixedProject, 'commit', '-m', 'add an identifiable long source filename');
+const syntaxFixtures = {
+  py: 'def greet():\n    return "hello"',
+  java: 'class Greeting {\n  public String greet() { return "hello"; }\n}',
+  c: 'int greet(void) {\n  return 1;\n}',
+  go: 'package greeting\nfunc greet() string { return "hello" }',
+  rb: 'def greet\n  return "hello"\nend',
+  rs: 'fn greet() -> &\'static str { "hello" }',
+  ts: 'export function greet(): string { return "hello"; }',
+};
+const syntaxFiles = Object.entries(syntaxFixtures).map(([ext, text]) => ({ id: 'source-' + ext, path: 'greeting.' + ext, text }));
+for (const file of syntaxFiles) await writeFile(path.join(mixedProject, file.path), file.text);
+git(mixedProject, 'add', '--', longPath, ...syntaxFiles.map(file => file.path));
+git(mixedProject, 'commit', '-m', 'add long-name and multilingual source fixtures');
 const { source: mixedSource } = JSON.parse(command('pin', '--project', mixedProject));
 await addStockExplanation(mixedSource);
 const draft = mixedInput();
 draft.nodes.find(step => step.id === 'reserve').path = longPath;
 await writeLoop(mixedSource, run, draft);
+await writeLoop(mixedSource, run, {
+  format: 'aftertaste-loop-input/v1', title: '各语言的函数声明', goal: '对照各语言声明函数与返回值的语法。',
+  explanation: '各节点指向一份独立的语言示例，顺着路线逐个对读声明和返回值。',
+  entry: syntaxFiles[0].id, reading_order: syntaxFiles.map(file => file.id),
+  nodes: syntaxFiles.map(file => ({
+    id: file.id, path: file.path, lines: { start: 1, end: file.text.split('\n').length },
+    title: file.path, explanation: '查看这一份固定文件中的声明语法。',
+  })),
+  edges: syntaxFiles.slice(1).map((file, index) => ({ from: syntaxFiles[index].id, to: file.id, reason: '对照下一种写法。' })),
+}, 'syntax-colors');
 const cardDraft = path.join(run, 'direct-cards.json');
 await writeFile(cardDraft, JSON.stringify({
   format: 'aftertaste-loop-cards/v1',
@@ -197,6 +218,19 @@ try {
   } finally {
     await rename(backup, object);
   }
+  await page.goto('about:blank');
+  await openReader(page, reader.url + '#aftertaste-loop/syntax-colors/source-py');
+  await card('source-py').waitFor();
+  await page.locator('.loop-reader-toggle').click();
+  for (const file of syntaxFiles) {
+    const evidence = await openWindow(file.id);
+    const token = evidence.locator('.source-keyword').first();
+    await token.waitFor();
+    assert.ok(await token.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el.closest('.source-pane')).color),
+      file.path + ' displays themed syntax ink');
+    await evidence.getByRole('button', { name: '关闭源码' }).press('Enter');
+  }
+  report.checks.push('Python、Java、C、Go、Ruby、Rust、TypeScript 的源码窗实测有主题语法颜色');
   assert.deepEqual(report.errors, []);
 } finally {
   await browser.close();

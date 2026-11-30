@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { ReadingLoop } from '../application/loops.js';
 import type { SavedNode } from '../core/loops.js';
 import type { Point } from '../core/canvas-layout.js';
+import { canvasCurve } from '../core/canvas-routing.js';
 import LoopSourceBody from './LoopSourceBody.vue';
 import { nodeSourceFrame, watchCanvasGeometry } from './canvas-overlays.js';
 import { translate, type Language } from './i18n.js';
 
 const props = defineProps<{
   id: string; step: SavedNode; source: ReadingLoop['sources'][number]; commit: string; language: Language;
-  zoom: number; clearance: number; raised: boolean;
+  zoom: number; clearance: number; raised: boolean; highlighted: boolean;
+  leaderBack: SVGSVGElement | undefined; leaderFront: SVGSVGElement | undefined;
 }>();
 const emit = defineEmits<{ close: []; raise: [] }>();
 const panel = ref<HTMLElement>();
@@ -17,6 +19,10 @@ const closeButton = ref<HTMLButtonElement>();
 const t = (key: string) => translate(props.language, key);
 const size = ref({ width: 410, height: 266 });
 const offset = shallowRef<Point>();
+const windowPointed = ref(false);
+const windowFocused = ref(false);
+const highlighted = computed(() => props.highlighted || windowPointed.value || windowFocused.value);
+const leaderLayer = computed(() => highlighted.value ? props.leaderFront : props.leaderBack);
 const placement = shallowRef<{
   node: Point; start: Point; end: Point; leader: string; x: number; y: number; width: number; height: number;
 }>();
@@ -48,22 +54,19 @@ onMounted(() => {
       const x = clamp(currentOffset ? node.x + currentOffset.x * props.zoom : node.x - 36, left, right - width);
       const y = clamp(currentOffset ? node.y + currentOffset.y * props.zoom :
         below + height > bottom && above >= top ? above : below, top, bottom - height);
-      // Use the nearest facing sides, leaving the label and the teaching edges unobscured.
+      // A single tangent curve follows the facing sides of the node and source window.
       const end = { x: clamp(node.x, x + 8, x + width - 8), y: y > node.y ? y : y + height };
       const start = { x: node.x, y: end.y <= bounds.top - frame.top ? bounds.top - frame.top : node.y };
+      let normal = { x: 0, y: end.y > start.y ? 1 : -1 };
       if (node.y >= y && node.y <= y + height) {
-        end.x = node.x < x + width / 2 ? x : x + width;
+        const direction = node.x < x + width / 2 ? 1 : -1;
+        end.x = direction === 1 ? x : x + width;
         end.y = clamp(node.y, y + 8, y + height - 8);
-        start.x = (end.x < node.x ? bounds.left : bounds.right) - frame.left;
+        start.x = (direction === 1 ? bounds.right : bounds.left) - frame.left;
         start.y -= bounds.height / 2;
+        normal = { x: direction, y: 0 };
       }
-      let bend = '';
-      if (note && start.y === node.y && end.y > node.y && note.bottom - frame.top < end.y) {
-        start.x = bounds.right - frame.left;
-        start.y -= 8;
-        bend = `H ${Math.max(start.x, note.right - frame.left) + 8} V ${note.bottom - frame.top + 5}`;
-      }
-      const leader = `M ${start.x} ${start.y} ${bend} L ${end.x} ${end.y}`;
+      const leader = canvasCurve({ point: start, normal }, { point: end, normal: { x: -normal.x, y: -normal.y } });
       placement.value = { node, start, end, leader, x, y, width, height };
     });
 });
@@ -94,20 +97,27 @@ function moveGesture(event: PointerEvent) {
 function endGesture(event: PointerEvent) {
   if (gesture?.pointer === event.pointerId) gesture = undefined;
 }
+
+function leaveWindowFocus(event: FocusEvent) {
+  windowFocused.value = event.relatedTarget instanceof Node && !!panel.value?.contains(event.relatedTarget);
+}
 </script>
 
 <template>
-  <svg v-if="placement" class="node-source-leader" :data-source-leader="step.id" aria-hidden="true">
-    <path :d="placement.leader" />
-    <circle :cx="placement.start.x" :cy="placement.start.y" r="2.5" />
-    <circle :cx="placement.end.x" :cy="placement.end.y" r="2.5" />
-  </svg>
+  <Teleport v-if="placement && leaderLayer" :to="leaderLayer">
+    <g class="node-source-leader" :class="{ highlighted }" :data-source-leader="step.id">
+      <path :d="placement.leader" />
+      <circle :cx="placement.start.x" :cy="placement.start.y" r="2.5" />
+      <circle :cx="placement.end.x" :cy="placement.end.y" r="2.5" />
+    </g>
+  </Teleport>
   <section v-if="step.lines" v-show="placement" :id="id" ref="panel" class="loop-source-panel loop-node-source"
     :class="{ raised }" :data-source-for="step.id" :aria-labelledby="id + '-owner'"
     :style="placement && { left: placement.x + 'px', top: placement.y + 'px', width: placement.width + 'px', height: placement.height + 'px' }"
     @pointerdown.stop="emit('raise')" @pointermove.stop="moveGesture" @pointerup.stop="endGesture" @pointercancel.stop="endGesture"
     @lostpointercapture.stop="endGesture" @mousedown.stop @click.stop @dblclick.stop @wheel.stop
-    @focusin="emit('raise')" @keydown.esc.stop.prevent="emit('close')">
+    @pointerenter="windowPointed = true" @pointerleave="windowPointed = false"
+    @focusin="windowFocused = true; emit('raise')" @focusout="leaveWindowFocus" @keydown.esc.stop.prevent="emit('close')">
     <header class="loop-source-header" @pointerdown="startGesture($event, false)">
       <div>
         <strong :id="id + '-owner'">{{ step.title }}</strong>
@@ -126,11 +136,9 @@ function endGesture(event: PointerEvent) {
 </template>
 
 <style scoped>
-.node-source-leader {
-  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none;
-  color: var(--action);
-}
-.node-source-leader path { stroke-width: 1.25; stroke-dasharray: 2 4; opacity: .8; }
+.node-source-leader { color: var(--edge); }
+.node-source-leader.highlighted { color: var(--action); }
+.node-source-leader path { stroke-width: 1.25; stroke-dasharray: 2 4; }
 .node-source-leader circle { fill: var(--paper); stroke: currentColor; }
 .loop-node-source {
   position: absolute; z-index: 1; pointer-events: auto; user-select: text;

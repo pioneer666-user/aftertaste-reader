@@ -393,6 +393,8 @@ const sourceActions = shallowRef<{ id: string; trigger: HTMLButtonElement; ancho
 const nodeSourceAction = ref<HTMLButtonElement>();
 const openSources = shallowRef(new Map<string, Element | null>());
 const frontSource = ref('');
+const sourceLineBack = ref<SVGSVGElement>();
+const sourceLineFront = ref<SVGSVGElement>();
 const sourcePanels = new Map<string, InstanceType<typeof LoopNodeSource>>();
 let draggedSourceClick = '';
 const sourceElements = computed(() => {
@@ -1454,6 +1456,7 @@ onUnmounted(() => {
         </div>
         <DependencyDots ref="dots" :active="active && hasNodes" :quiet="!idle || !!box"
           :viewport="viewport" :groups="dotGroups" />
+        <svg v-if="sourceElements.length" ref="sourceLineBack" class="source-line-layer" aria-hidden="true"></svg>
         <VueFlow v-if="reading" v-show="hasNodes" :id="flowId" :min-zoom="minZoom" :max-zoom="maxZoom" :nodes-connectable="false" :nodes-draggable="editable"
           :pan-activation-key-code="fixedTool === 'select' && editable ? 'Control' : null"
           :elements-selectable="false" :delete-key-code="null" :selection-key-code="null" :multi-selection-key-code="null"
@@ -1533,6 +1536,7 @@ onUnmounted(() => {
             :lit="litNode === edge.source || litNode === edge.target" :active="selectedEdgeId === edge.id"
             @keydown.esc.stop="selectedEdge && closeEdge()" @keyboard-focus="focusedEdgeId = $event ? edge.id : ''" @inspect="selectEdge(edge.id)" /></template>
         </VueFlow>
+        <svg v-if="sourceElements.length" ref="sourceLineFront" class="source-line-layer on-top" aria-hidden="true"></svg>
         <SelectionFloat v-if="sourceActions" :anchor="sourceActions.anchor" top-layer class="loop-node-actions"
           role="group" :aria-label="t('loopNodeActions')" @pointerdown.stop @mousedown.stop @click.stop @dblclick.stop @wheel.stop
           @keydown.esc.stop.prevent="hideSourceActions(true)">
@@ -1550,6 +1554,8 @@ onUnmounted(() => {
             :ref="panel => { if (panel) sourcePanels.set(step.id, panel as InstanceType<typeof LoopNodeSource>); else sourcePanels.delete(step.id) }"
             :id="nodeSourceId(step.id)" :step="step" :source="source" :commit="loop.loop.source_commit" :language="language"
             :zoom="viewport.zoom" :clearance="tutorialStep ? tutorialClearance : 0" :raised="frontSource === step.id"
+            :leader-back="sourceLineBack" :leader-front="sourceLineFront"
+            :highlighted="litNode === nodeId(step.id) || (selected === step.id && !selectedEdgeId)"
             @close="closeNodeSource(step.id)" @raise="frontSource = step.id" />
         </div>
         <LoopTutorialCard v-if="tutorialStep && tutorialCopy && graphArea && !toolsCovered" :key="tutorialFocus"

@@ -137,7 +137,43 @@ try {
     await panel(tokenizer.id).locator('.source-line').nth(496 - tokenizer.start).evaluate(line => {
       line.closest('.source-scroll').scrollTop = line.offsetTop - line.closest('.source-scroll').offsetTop - 60;
     });
+    await panel(tokenizer.id).locator('.source-keyword').first().waitFor();
+    assert.ok(await panel(tokenizer.id).locator('.source-keyword').first().evaluate(token =>
+      getComputedStyle(token).color !== getComputedStyle(token.closest('.source-pane')).color));
     await page.screenshot({ path: path.join(run, 'pair-' + width + '.png') });
+    if (width === 1440) {
+      const crossing = await card(tokenizer.id).boundingBox();
+      const movedX = Math.floor(Math.min(width - first.width - 8, crossing.x + crossing.width + 100));
+      await movePanel(lexer.id, movedX, Math.round(crossing.y + crossing.height / 2 - 8));
+      await page.mouse.move(80, rect.y + 24);
+      const line = leader(lexer.id);
+      await graph.locator('.source-line-layer:not(.on-top) [data-source-leader="try-table"]').waitFor({ state: 'attached' });
+      const sameCurve = await line.locator('path').getAttribute('d');
+      assert.match(sameCurve, /^M [\d., -]+ C [\d., -]+$/u);
+      const atCrossing = () => line.locator('path').evaluate(path => {
+        const card = path.closest('.graph-area').querySelector('[data-step="column-check"]');
+        const bounds = card.getBoundingClientRect();
+        const matrix = path.getScreenCTM();
+        path.style.pointerEvents = 'stroke';
+        try {
+          for (let length = 0; length < path.getTotalLength(); length += .8) {
+            const p = path.getPointAtLength(length).matrixTransform(matrix);
+            if (p.x <= bounds.left + 24 || p.x >= bounds.right - 24 ||
+                p.y <= bounds.top + 8 || p.y >= bounds.bottom - 8) continue;
+            const stack = document.elementsFromPoint(p.x, p.y);
+            if (stack.includes(path) && stack.includes(card)) return stack.indexOf(path) < stack.indexOf(card) ? 'line' : 'card';
+          }
+          return 'no overlap';
+        } finally { path.style.removeProperty('pointer-events'); }
+      });
+      assert.equal(await atCrossing(), 'card');
+      await card(lexer.id).hover();
+      await graph.locator('.source-line-layer.on-top [data-source-leader="try-table"]').waitFor({ state: 'attached' });
+      assert.equal(await line.locator('path').getAttribute('d'), sameCurve);
+      assert.equal(await atCrossing(), 'line');
+      await movePanel(lexer.id, 55, y);
+      report.checks.push('引线使用同一条曲线，普通态经过节点下方，指向所属节点时升到前景');
+    }
     await card(tokenizer.id).press('Enter');
     await action.click();
     assert.equal(await panel(tokenizer.id).count(), 0);
