@@ -45,15 +45,23 @@ onMounted(() => {
       if (!card || !space) { placement.value = undefined; return; }
       const { frame, left, right, top, bottom } = space;
       const bounds = card.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) { placement.value = undefined; return; }
       const node = { x: bounds.left + bounds.width / 2 - frame.left, y: bounds.bottom - frame.top };
       const width = Math.min(size.value.width, right - left);
       const height = Math.min(size.value.height, bottom - top);
-      const note = card.parentElement?.querySelector('.loop-annotation:not(.above)')?.getBoundingClientRect();
-      const below = Math.max(node.y, (note?.bottom ?? bounds.bottom) - frame.top) + 14;
-      const above = bounds.top - frame.top - height - 14;
-      const x = clamp(currentOffset ? node.x + currentOffset.x * props.zoom : node.x - 36, left, right - width);
-      const y = clamp(currentOffset ? node.y + currentOffset.y * props.zoom :
-        below + height > bottom && above >= top ? above : below, top, bottom - height);
+      let x: number;
+      let y: number;
+      if (currentOffset) {
+        x = node.x + currentOffset.x * props.zoom;
+        y = node.y + currentOffset.y * props.zoom;
+      } else {
+        const note = card.parentElement?.querySelector('.loop-annotation:not(.above)')?.getBoundingClientRect();
+        const below = Math.max(node.y, (note?.bottom ?? bounds.bottom) - frame.top) + 14;
+        const above = bounds.top - frame.top - height - 14;
+        x = clamp(node.x - 36, left, right - width);
+        y = clamp(below + height > bottom && above >= top ? above : below, top, bottom - height);
+        offset.value = { x: (x - node.x) / props.zoom, y: (y - node.y) / props.zoom };
+      }
       // A single tangent curve follows the facing sides of the node and source window.
       const end = { x: clamp(node.x, x + 8, x + width - 8), y: y > node.y ? y : y + height };
       const start = { x: node.x, y: end.y <= bounds.top - frame.top ? bounds.top - frame.top : node.y };
@@ -90,8 +98,9 @@ function moveGesture(event: PointerEvent) {
   const { x, y, width, height, resize } = gesture;
   if (resize) {
     size.value = { width: Math.max(240, width + dx), height: Math.max(165, height + dy) };
+    return;
   }
-  offset.value = { x: (x + (resize ? 0 : dx) - current.node.x) / props.zoom, y: (y + (resize ? 0 : dy) - current.node.y) / props.zoom };
+  offset.value = { x: (x + dx - current.node.x) / props.zoom, y: (y + dy - current.node.y) / props.zoom };
 }
 
 function endGesture(event: PointerEvent) {
