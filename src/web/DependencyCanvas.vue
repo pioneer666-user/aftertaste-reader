@@ -70,7 +70,7 @@ function pointAtCard(event: PointerEvent) {
 }
 function beginPointer(event: PointerEvent) {
   if (event.pointerType === 'touch') { hoverNode.value = ''; focusNode.value = ''; }
-  if (!(event.target instanceof Element && event.target.closest('.loop-annotation, .loop-step-preview, .card-dispenser'))) startSelection(event);
+  if (!(event.target instanceof Element && event.target.closest('.loop-annotation, .loop-step-preview, .tutorial-card, .card-dispenser'))) startSelection(event);
 }
 function focusCard(event: FocusEvent) {
   focusNode.value = event.target instanceof Element && event.target.matches(':focus-visible') ? cardId(event.target) : '';
@@ -218,11 +218,11 @@ const tutorialFocus = computed(() => {
   const focus = tutorialStep.value?.focus;
   return focus ? ('node' in focus ? focus.node : legendKey(focus.legend)) : '';
 });
-const tutorialPreview = computed(() => loop.value?.loop.nodes.find(n => n.id === tutorialCopy.value?.preview));
+const tutorialPreview = computed(() => copyIndex.value === stepIndex.value ? tutorialCopy.value?.preview ?? '' : '');
 const tutorialSource = computed(() => {
   const step = tutorialCopy.value;
   const id = step?.preview ?? (step && 'node' in step.focus ? step.focus.node : undefined);
-  return loop.value?.loop.nodes.find(n => n.id === id && n.lines)?.id;
+  return loop.value?.loop.nodes.find(n => n.id === id && n.lines);
 });
 const tutorialHistory = computed(() => new Set(tutorialStep.value?.background.map(e => relationKey(e.from, e.to))));
 const exampleName = ref('');
@@ -350,8 +350,10 @@ function revealStep(id: string) {
 }
 const visibleKeys = computed(() => new Set([...nodes.value.map(node => node.key), ...visibleLegends.value.map(legend => legendKey(legend.id))]));
 const { owner: previewStep, leaving: previewLeaving, ...preview } = useStepPreview(
-  () => !!loopRoute && !tutorialStep.value && props.active && idle.value && !cardsBusy.value && !props.toolsCovered && !groupEditor.value && !loading.value && !box.value,
+  () => !!loopRoute && props.active && !cardsBusy.value && !props.toolsCovered && !groupEditor.value && !loading.value && !box.value,
   id => !!id && visibleKeys.value.has(id),
+  () => tutorialPreview.value,
+  () => idle.value,
 );
 const placedStep = ref('');
 const previewEdge = computed(() => {
@@ -692,10 +694,6 @@ async function load(mode: 'normal' | 'refresh' | 'discard' = 'normal') {
 }
 
 const anchor = computed(() => mapNodes.value.find(n => n.id === nodeId(tutorialFocus.value)));
-const comparisonNodes = computed(() => {
-  const ids = new Set(tutorialStep.value?.background.flatMap(e => [nodeId(e.from), nodeId(e.to)]));
-  return mapNodes.value.filter(n => n !== anchor.value && ids.has(n.id));
-});
 let navigationGeneration = 0, cameraFrame = 0, moveGeneration = 0, dragDuringTutorial = false;
 function cancelCamera() {
   cancelAnimationFrame(cameraFrame);
@@ -733,6 +731,7 @@ function goToStep(index: number) {
   const previousIndex = stepIndex.value;
   const before = visibility.value;
   clearReveal();
+  preview.enterStep();
   cancelCamera();
   navigationGeneration++;
   emit('readingChoice');
@@ -782,6 +781,7 @@ function finishTutorialGestures() {
 function endTutorial() {
   if (stepIndex.value < 0) return;
   clearReveal();
+  preview.enterStep();
   copyIndex.value = -1;
   finishTutorialGestures();
   cancelCamera();
@@ -1380,7 +1380,7 @@ onUnmounted(() => {
               <span>{{ t(cardTable?.issued.has(data.key) ? 'cardsDealAgain' : 'cardsDispense') }}</span>
             </button>
             <LoopStepPreview v-if="loopId && previewStep === data.key" :id="flowId + '-step-preview'" :step-id="data.key"
-              :explanation="data.step.explanation" :language="language" :leaving="previewLeaving"
+              :explanation="data.step.explanation" :language="language" :leaving="previewLeaving" :tutorial="!!tutorialStep"
               @placed="shown => { if (shown) placedStep = data.key; else if (placedStep === data.key) placedStep = '' }" />
             <LoopAnnotation v-if="loopId && data.step.annotation" :step="data.step" :language="language" :pane-width="annotationPaneWidth"
               :open="noteChoices.get(data.key) ?? defaultOpenNotes.has(data.key)" :raised="raisedNote === data.key"
@@ -1432,10 +1432,9 @@ onUnmounted(() => {
             :lit="litNode === edge.source || litNode === edge.target" :active="selectedEdgeId === edge.id"
             @keydown.esc.stop="selectedEdge && closeEdge()" @keyboard-focus="focusedEdgeId = $event ? edge.id : ''" @inspect="selectEdge(edge.id)" /></template>
         </VueFlow>
-        <LoopTutorialCard v-if="tutorialStep && tutorialCopy && anchor && !toolsCovered" :key="tutorialFocus" :step="tutorialCopy" :anchor="anchor"
-          :dragging="dragging" :cards-open="cardsOpen" :panel-open="panelOpen" :neighbors="comparisonNodes"
-          :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height" :clearance="tutorialClearance" :language="language"
-          :preview="tutorialPreview" :source-id="tutorialSource" @source="readAnnotation($event, true)" />
+        <LoopTutorialCard v-if="tutorialStep && tutorialCopy && graphArea && !toolsCovered" :key="tutorialFocus"
+          :step="tutorialCopy" :number="copyIndex + 1" :area="graphArea" :dragging="dragging" :language="language"
+          :source="tutorialSource" @source="readAnnotation($event, true)" />
         <SwitchDirections v-if="switches.length" v-show="active" :source="disclosure?.id"
           :targets="disclosedPoints" :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height"
           :language="language" @navigate="mapNavigate($event, true)"

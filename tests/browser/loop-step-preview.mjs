@@ -8,7 +8,7 @@ import { writeJSON } from '../fixtures/dependency-legends.mjs';
 import { exampleId, examples } from '../fixtures/loop-examples.mjs';
 import { createPreviewProject, previewId } from '../fixtures/loop-step-preview.mjs';
 
-const base = path.join(repository, '.local/D055');
+const base = process.env.AFTERTASTE_TUTORIAL_RUNS ?? path.join(repository, '.local/D055');
 await mkdir(base, { recursive: true });
 const run = await mkdtemp(path.join(base, 'browser-'));
 const project = path.join(run, 'project');

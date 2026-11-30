@@ -238,7 +238,7 @@ try {
   await relations.waitFor();
   const controlsBox = await nav.boundingBox(), relationsBox = await relations.boundingBox();
   assert.ok(controlsBox.y + controlsBox.height + 8 <= relationsBox.y);
-  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-card h2').innerText());
+  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-voice-title').innerText());
   assert.equal(await graph.locator('.cards-rope').evaluate(el => getComputedStyle(el).top), '4px');
   await next.click();
   await graph.locator('[data-tutorial-step="predict"]').waitFor();
@@ -247,7 +247,7 @@ try {
   await next.click();
   await graph.locator('[data-step="reject"]').waitFor();
   assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
-  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-card h2').innerText());
+  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-voice-title').innerText());
   await button('上一步').press('Enter'); await quiet();
   assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
   assert.equal(await node('reject').count(), 0);

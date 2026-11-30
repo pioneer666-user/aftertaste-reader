@@ -110,3 +110,11 @@ node tests/browser/loop-reader.mjs
 构建后依次运行 `node tests/browser/loop-tutorial.mjs` 和 `node tests/browser/loop-tutorial-trades.mjs`。可将 `AFTERTASTE_TUTORIAL_RUNS` 指向新的本机采集目录。后者还检查揭晓中回退及两次起飞之间退出后的实际持牌。
 
 按[作者试读调整](../../docs/work/2026/11/D067-loop-tutorial-motion/amendments.md)，在库存第一步点入口节点，检查下方关系条与教程导航能分别操作。检查播放中的绳子回到画布上缘，导航标题跟随浮卡揭晓。答卷第二步确认后观察两张所得依次飞回各自挂点，落稳后再切步。
+
+## D069 · 旁白与节点原文
+
+按 [SC-023](spec.md#measurable-outcomes) 试读原版 Marked 七步稿、第 4、6 步自动预览的无卡库存稿及 D067 含卡稿。先在 1440 × 900 看预览出现前后的旁白，再以 960 × 780 打开源码、拖动、缩放和回退。复核跨节点时「对照源码」标注的归属，Esc 后等待、移开再进及重新入步的三种结果。
+
+观察旁白步号左侧的小声波。标准动效下三根短线交错起伏，系统设置为减少动态时静止。
+
+构建后串行运行 `node tests/browser/loop-tutorial.mjs`、`node tests/browser/loop-step-preview.mjs` 和 `node tests/browser/loop-tutorial-trades.mjs`。固定构建、重开脚本、录像和几何证据见 [D069 回执](../../docs/work/2026/11/D069-loop-tutorial-callout/handoff.md)。

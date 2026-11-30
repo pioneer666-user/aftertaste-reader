@@ -264,7 +264,6 @@
   background: var(--current-hover); box-shadow: inset 0 0 0 2px var(--accent);
 }
 
-.canvas-workspace:has(.cards-layer .trade-heading) .tutorial-card { display: none; }
 .trade-deposit { pointer-events: none; margin: -29px 0 0 -61px; }
 .canvas-workspace:has(.tutorial-bottom) .card-dialog { max-height: calc(100% - var(--tutorial-clearance) - 12px); }
 .canvas-workspace:has(.tutorial-bottom) .tutorial-trade-status { bottom: var(--tutorial-clearance); }
