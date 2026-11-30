@@ -118,10 +118,17 @@ try {
   assert.equal(await view(), beforeHover);
   await graph.locator('.tutorial-count').hover();
   await shown('decision');
+  await page.keyboard.press('Tab');
+  await card('decision').focus();
+  assert.ok(await card('decision').evaluate(el => el.matches(':focus-visible')));
+  await card('reserve').hover();
+  await shown('reserve');
+  assert.ok(await card('decision').evaluate(el => document.activeElement === el));
   await page.keyboard.press('Escape');
   await noPreview();
   await settle();
   assert.equal(await preview.count(), 0);
+  await graph.locator('.tutorial-count').hover();
   await card('reserve').hover();
   await shown('reserve');
   await back(); await next();
