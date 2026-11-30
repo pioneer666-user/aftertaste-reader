@@ -17,3 +17,13 @@
 核读改动及执行方真页回归。新增用例在 R1 复现失败，在 R2 确认 `decision` 仍有键盘焦点、鼠标仍停在 `reserve` 时，Esc 能关闭预览，等待后保持关闭。移开再悬停及退一步后重新进入，均重新打开预期节点。R2 未另开浏览器，从预览内链接按 Esc 的回焦场景待实测。作者新增的小声波及新版录像待后续候选复核。 [R2 回归记录](<D:/project/SpecDev Harness/aftertaste-reader/.local/D069/final-edge/edge-XrIFbW/result.json>)
 
 核对 HEAD 为 `195a3ea`，固定构建清单的 335 个文件逐一通过 SHA-256 校验。本轮未启动浏览器或服务。**采集结束，可以恢复写入。**
+
+## R3 · 2026-11-30
+
+**结论：通过。** 固定候选 `b01c713e6a8850289a8aa9c16d9f6d74643f1dbb`。按作者追加要求核对库存原型和 `LoopTutorialCard.vue`，旁白步号左侧的三根短线沿用原型的高度、1.65 秒周期和交错时序。Edge 158.0.4370.45 实测三线有起伏，减少动态时保留三线且无动画，辅助技术跳过装饰。 [实测记录](<D:/project/SpecDev Harness/aftertaste-reader/.local/D069/review-r3/result.json>)
+
+在库存隔离副本重走 R1 的焦点与指针分居两节点场景。Esc 等待 500 毫秒后预览保持关闭，移开再悬停可重新开启。教程和自由阅读中，从预览内的链接按 Esc 均回焦到对应节点，预览保持关闭。重新进入第 6 步恢复 `decision` 的显式预览，源码入口仍归 `decision`。快速退回预测后，`reserve` 与旧预览均收起。独审过程零 PUT、零页面错误，布局文件前后相同。
+
+独立解码最终录像，确认 1440 × 900、15.48 秒、1×。约 6 秒可读第一步代码围栏，7.5 秒可见第二步旁白及声波，9 秒可见节点原文打开、旁白向左让位。复核执行方的宽窄窗量测与两入口冷启动、复用和停后重开记录。含卡完整交易沿用 R2 回归，本轮未独立重跑桌面启动脚本、全量套件、其他浏览器或手机。 [最终录像](<D:/project/SpecDev Harness/aftertaste-reader/.local/D069/author-b01c713/marked-callout.webm>) · [重开记录](<D:/project/SpecDev Harness/aftertaste-reader/.local/D069/author-b01c713/reopen.json>)
+
+收尾时 HEAD 仍为 `b01c713`，工作树干净，335 个固定构建文件逐一通过 SHA-256 校验，录像指纹与送审值一致。独审 Edge 和临时服务均已关闭。**采集结束，可以恢复写入。**

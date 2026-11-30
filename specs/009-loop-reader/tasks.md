@@ -207,6 +207,6 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 - [x] T058 [US7] 在 `src/web/DependencyCanvas.vue`、`src/web/step-preview-state.ts` 与 `src/web/LoopStepPreview.vue` 衔接独立预览、步骤节拍和取源（FR-016、FR-021）。
 - [x] T059 [US7] 在 `src/web/LoopTutorialCard.vue` 及 `src/web/` 的选位逻辑实现旁白、指向及实测避让（FR-021）。
 - [x] T060 [US7] 同步 `specs/008-loop-authoring/contracts/tutorial.md`、`skills/aftertaste-reader/references/tutorial.md`、`docs/usage/file-reader.md` 的呈现描述。
-- [ ] T061 [US7] 在 `tests/browser/` 串行验证受影响路径与 SC-023，固定同版本的桌面试读入口和常速录屏。
+- [x] T061 [US7] 在 `tests/browser/` 串行验证受影响路径与 SC-023，固定同版本的桌面试读入口和常速录屏。
 
 **Dependencies & Execution Order** 先固化 T057 的预期，复用 D055 和 D067 的交付，再完成 T058、T059，校读 T060 后验证 T061。
