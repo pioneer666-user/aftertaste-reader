@@ -108,3 +108,5 @@ node tests/browser/loop-reader.mjs
 从 [D067 回执](../../docs/work/2026/11/D067-loop-tutorial-motion/handoff.md) 打开库存或答卷。库存第 2 步停在预测，点下一步观察分支、箭头和讲解出现的次序。立即回退应恢复预测。再到第 5、6 步比较两轮路线。答卷第 2 步拖原始答卷到规范化节点，读完左右卡面，点底栏「下一步」接演。第 3 步手动确认，看成绩卡及回执。第 4 步确认时看调试记录的去向。
 
 构建后依次运行 `node tests/browser/loop-tutorial.mjs` 和 `node tests/browser/loop-tutorial-trades.mjs`。可将 `AFTERTASTE_TUTORIAL_RUNS` 指向新的本机采集目录。后者还检查揭晓中回退及两次起飞之间退出后的实际持牌。
+
+按[作者试读调整](../../docs/work/2026/11/D067-loop-tutorial-motion/amendments.md)，在库存第一步点入口节点，检查下方关系条与教程导航能分别操作。检查播放中的绳子回到画布上缘，导航标题跟随浮卡揭晓。答卷第二步确认后观察两张所得依次飞回各自挂点，落稳后再切步。

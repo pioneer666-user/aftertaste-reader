@@ -152,14 +152,15 @@ try {
     const first = active('record');
     return first != null && first > 0 && active('removed') === 0;
   }, undefined, { polling: 'raf' });
-  await button('退出教程').press('Enter'); await quiet();
+  await button('退出教程').press('Enter'); await page.waitForTimeout(2200);
   await button('开始教程').waitFor(); await hand('guide','record','removed');
   results.push('第一张所得在飞、第二张尚在延迟内退出，两张实有所得留绳，延迟切步取消');
 
   await page.setViewportSize({ width: 960, height: 780 });
   await start(); await nextStep(2); await nextStep(3); await popup.waitFor();
   const pin = await token('record').evaluate(el => el.style.left);
-  await confirm(); await quiet();
+  await confirm();
+  await token('receipt').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   assert.equal(await token('record').evaluate(el => el.style.left), pin);
   for (const id of ['record','receipt']) {
     assert.ok(await token(id).evaluate(el => {
@@ -231,13 +232,22 @@ try {
   const stock = await createTutorialProject('stock', true);
   reader = await startTestReader(stock.project, 0);
   await openReader(page, reader.url + '#aftertaste-loop/stock-checkout/start');
-  await start(); await next.click();
+  await start();
+  await node('start').click();
+  const relations = graph.locator('.loop-relations');
+  await relations.waitFor();
+  const controlsBox = await nav.boundingBox(), relationsBox = await relations.boundingBox();
+  assert.ok(controlsBox.y + controlsBox.height + 8 <= relationsBox.y);
+  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-card h2').innerText());
+  assert.equal(await graph.locator('.cards-rope').evaluate(el => getComputedStyle(el).top), '4px');
+  await next.click();
   await graph.locator('[data-tutorial-step="predict"]').waitFor();
   await page.waitForTimeout(390);
   const prediction = await graph.locator('.tutorial-card').elementHandle();
   await next.click();
   await graph.locator('[data-step="reject"]').waitFor();
   assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
+  assert.equal(await nav.locator('.tutorial-step-title').innerText(), await graph.locator('.tutorial-card h2').innerText());
   await button('上一步').press('Enter'); await quiet();
   assert.ok(await prediction.evaluate(el => el.isConnected && el.dataset.tutorialStep === 'predict'));
   assert.equal(await node('reject').count(), 0);

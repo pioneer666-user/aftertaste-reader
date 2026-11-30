@@ -10,7 +10,7 @@ import { useLoopRope } from './loop-rope.js';
 import { playCardSound } from './loop-card-sounds.js';
 import './loop-cards.css';
 
-const props = defineProps<{ deck: LoopCards; graph: HTMLElement; visible: boolean; language: Language }>();
+const props = defineProps<{ deck: LoopCards; graph: HTMLElement; visible: boolean; language: Language; clearance: number }>();
 const emit = defineEmits<{ busy: [value: boolean]; advance: [] }>();
 const t = (key: string) => translate(props.language, key);
 const layer = ref<HTMLElement>(), dialog = ref<HTMLElement>();
@@ -206,7 +206,7 @@ const dialogAt = computed(() => {
   const right = box.x + box.w + 12;
   const x = right + w <= size.value.w ? right : box.x - w - 12 >= 8 ? box.x - w - 12 : (size.value.w - w) / 2;
   const y = x < box.x + box.w && x + w > box.x ? box.y + box.h + 10 : box.y + (box.h - h) / 2;
-  const bottom = props.graph.parentElement?.querySelector('.tutorial-bottom') ? 66 : 8;
+  const bottom = props.clearance || 8;
   const ceiling = bottom === 8 ? 8 : clamp(size.value.h - h - bottom, 8, 132);
   return { left: clamp(x, 8, size.value.w - w - 8) + 'px', top: clamp(y, ceiling, size.value.h - h - bottom) + 'px' };
 });
@@ -273,7 +273,7 @@ function markResult(rule: TradeRule, ids: string[], lastLanding = 0) {
   completed.value = true;
   result.value = { rule: rule.id, serial: ++serial, text: t(rule.input ? 'tutorialSettled' : 'tutorialPickup') + ' · ' +
     (rule.destination ?? ids.map(id => faces.value.get(id)!.name).join('、')) };
-  settledAt = performance.now() + (reduced() ? 280 : Math.max(780, lastLanding + 430));
+  settledAt = performance.now() + (reduced() ? 280 : Math.max(780, lastLanding + 600));
 }
 function checkPickup() {
   const rule = cue.value;
@@ -333,12 +333,13 @@ function confirm(fast = false) {
   let lastLanding = 0;
   const outputs = trade.outputs.filter(id => !hand.value.has(id));
   const showing = trade.input.use === 'show';
+  const returnFlight = 960;
   if (showing && !fast && !reduced()) rope.pluck([trade.input.card], 2, trade.input.card, -7);
   for (const [i, id] of outputs.entries()) {
-    const delay = (showing ? 150 : 0) + i * Math.min(190, 900 / Math.max(1, outputs.length - 1));
+    const delay = (showing ? 300 : 0) + i * Math.min(420, 1600 / Math.max(1, outputs.length - 1));
     const at = nextSlot();
-    hang(id, at, origin, true, delay, at < .5 ? -58 : 58, 580);
-    lastLanding = delay + 580;
+    hang(id, at, origin, true, delay, at < .5 ? -58 : 58, returnFlight);
+    lastLanding = delay + returnFlight;
   }
   if (!trade.outputs.length && !showing && origin && inputBox && layer.value && !fast && !reduced()) {
     const bounds = layer.value.getBoundingClientRect();
@@ -346,12 +347,12 @@ function confirm(fast = false) {
     const landing = deposit.value;
     afterRender(() => {
       const paper = layer.value?.querySelector<HTMLElement>('.trade-deposit');
-      const flight = fly(paper, { x: inputBox.x + inputBox.width / 2, y: inputBox.y + inputBox.height / 2 }, 460);
+      const flight = fly(paper, { x: inputBox.x + inputBox.width / 2, y: inputBox.y + inputBox.height / 2 }, 780);
       const clear = () => { if (deposit.value === landing) deposit.value = undefined; };
       if (flight) flight.onfinish = clear;
       else clear();
     });
-    lastLanding = 460;
+    lastLanding = 780;
   }
   if (designated) {
     markResult(trade, trade.outputs, lastLanding);
@@ -436,7 +437,7 @@ function advance() {
     if (!pending.value) openTrade(rule);
     phase.value = 'compare';
     if (fast) press();
-    else later(reduced() ? 300 : 780, press);
+    else later(reduced() ? 300 : 1150, press);
   };
   if (pending.value?.id === rule.id) press();
   else if (fast) compare();
@@ -445,9 +446,9 @@ function advance() {
     afterRender(() => {
       const ghost = layer.value?.querySelector<HTMLElement>('.tutorial-input');
       const origin = (token(rule.input!.card) ?? track.value)?.getBoundingClientRect();
-      if (origin) fly(ghost, { x: origin.x + origin.width / 2, y: origin.y + origin.height / 2 }, 360);
+      if (origin) fly(ghost, { x: origin.x + origin.width / 2, y: origin.y + origin.height / 2 }, 620);
     });
-    later(reduced() ? 180 : 440, compare);
+    later(reduced() ? 180 : 700, compare);
   }
 }
 function cancelDialog() {

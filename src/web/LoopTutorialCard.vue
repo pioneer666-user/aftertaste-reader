@@ -9,7 +9,7 @@ import { translate, type Language } from './i18n.js';
 const props = defineProps<{
   step: TutorialStep; anchor: CardBounds; viewport: ViewportTransform; width: number; height: number; language: Language;
   preview: { title: string; explanation: string } | undefined; sourceId: string | undefined;
-  dragging: boolean; cardsOpen: boolean; panelOpen: boolean; neighbors: CardBounds[];
+  dragging: boolean; cardsOpen: boolean; panelOpen: boolean; neighbors: CardBounds[]; clearance: number;
 }>();
 defineEmits<{ source: [id: string] }>();
 const body = computed(() => props.step.text && renderMarkdown(props.step.text));
@@ -21,7 +21,7 @@ const geometry = computed(() => {
   const size = Math.min(340, width - 24);
   if (size < 120 || center < 0 || (!props.panelOpen && center > width) || bottom < 0 || top > height) return;
   const left = Math.max(12, Math.min(width - size - 12, center - size / 2));
-  let ceiling = props.cardsOpen ? 146 : 44, floor = height - 66;
+  let ceiling = props.cardsOpen ? 116 : 44, floor = height - props.clearance;
   for (const n of props.neighbors) {
     const x = n.x * v.zoom + v.x, y = n.y * v.zoom + v.y;
     if (x >= left + size || x + n.width * v.zoom <= left) continue;
