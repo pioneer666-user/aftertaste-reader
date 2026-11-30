@@ -2,6 +2,8 @@
 
 ## 当前结论与入口
 
+2026-11-30，作者确定下一阶段优先做高质量示例，同时推进导出与跨提交更新。新会话从[rc.1 主脑交接](mainbrain-handoff.md)接手。
+
 - **[回味 v0.1.0-alpha.3 已在 GitHub 公开预发行](https://github.com/pioneer666-user/aftertaste-reader/releases/tag/v0.1.0-alpha.3)。** 2026-11-30 作者明确要求「可以推送到远程并发布alpha.3了。你来做吧」。北京时间 21:48 公开。受审成果为 `7c4fdc3`，正式标签指向 `943ed95cb02dceb7af2e54ea00323581f0656be5`；其间差异仅为本单回执与独审记录。批准派单为 `b26d217`，基线为 `3dde43e`。两份首页：[简体中文](../../../../../README.md) · [English](../../../../../README.en.md)。
 - [公开安装包](https://github.com/pioneer666-user/aftertaste-reader/releases/download/v0.1.0-alpha.3/aftertaste-reader-0.1.0-alpha.3.tgz) · [公开校验文件](https://github.com/pioneer666-user/aftertaste-reader/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt)。发布后匿名访问页面返回 HTTP 200，下载两个附件并与本地受审文件逐字节比对，两项一致。安装包为 2,330,446 字节，SHA-256 为 `792ce787f1998958a96c5b243ac6d409935e29db5b23fa4d26e695383b54bed7`，与公开校验文件相符。同时查得远端 `main`、`dev` 及标签目标均为上述发布提交。[公开下载核验记录](../../../../../.local/D073/release/public-verification.json)
 - 作者在本机双击对应脚本，将窗口中 `url` 的值复制到浏览器：[主线档](../../../../../.local/D073/rc1/open-mainline.cmd) · [深档](../../../../../.local/D073/rc1/open-deep.cmd) · [答卷教程](../../../../../.local/D073/rc1/open-answer.cmd) · [alpha.2 收藏闭环](../../../../../.local/D073/rc1/open-bookmark.cmd)。这些入口使用同一候选安装和各自隔离项目。重点请对读两档：主线是否回答了问题，深档多解释的一层原因是否有帮助；也请看两份首页是否能引导首次开读。
