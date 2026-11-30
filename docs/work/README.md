@@ -77,5 +77,6 @@
 | D065 | [在正式闭环画布播放线性教程](2026/11/D065-loop-tutorial-player/task.md) |
 | D066 | [在闭环教程里亲手交易，或让教程接着演](2026/11/D066-loop-tutorial-trades/task.md) |
 | D067 | [教程揭晓与卡片交易的动效打磨](2026/11/D067-loop-tutorial-motion/task.md) |
+| D068 | [让讲解 AI 从源码制作和修订闭环教程](2026/11/D068-loop-tutorial-authoring/task.md) |
 
 早期产品设计 AR1 的外层原话入口见根 README；本次归档仅处理本仓 D001—D006，外层资料仍按其原入口读取。

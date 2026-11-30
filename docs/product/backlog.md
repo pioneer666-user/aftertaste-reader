@@ -1,6 +1,6 @@
 # 项目待办
 
-本页只列还值得处理的事。闭环讲解深度（B011）是 alpha.3 的核心。教程（B012）先打磨库存分支揭晓与答卷交易的阅读节奏。[D067 动效任务](../work/2026/11/D067-loop-tutorial-motion/task.md) · [D065 回执](../work/2026/11/D065-loop-tutorial-player/handoff.md) · [D066 回执](../work/2026/11/D066-loop-tutorial-trades/handoff.md)
+闭环讲解深度（B011）是 alpha.3 的核心。当前先让讲解 AI 针对一个真实问题制作和修订可播放的教程，再用陌生项目检验选行与讲解节奏。[D068 制作任务](../work/2026/11/D068-loop-tutorial-authoring/task.md) · [D067 动效回执](../work/2026/11/D067-loop-tutorial-motion/handoff.md)
 
 ## 下一阶段想试的讲解
 
