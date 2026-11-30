@@ -8,7 +8,7 @@ import { openReader, startTestReader } from '../fixtures/reader-session.mjs';
 
 const input = process.env.AFTERTASTE_MARKED_PROJECT;
 assert.ok(input, 'Set AFTERTASTE_MARKED_PROJECT to the prepared D068 Marked trial project.');
-const root = path.join(repository, '.local', 'D070');
+const root = path.join(repository, '.local', 'D072');
 await mkdir(root, { recursive: true });
 const run = await mkdtemp(path.join(root, 'marked-edge-'));
 const project = path.join(run, 'project');
@@ -208,34 +208,170 @@ try {
     report.checks.push(width + 'px 双窗归属、选择、调尺寸、键盘浮栏、旁白取源与入步清理');
   }
   await page.goto('about:blank');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await openReader(page, url);
   await card('try-table').waitFor();
   if (await side.getAttribute('aria-expanded') === 'true') await side.click();
-  await openByClick(expected[0], 24);
-  const before = await panel('try-table').boundingBox();
-  const saved = page.waitForResponse(response => response.request().method() === 'PUT' && response.ok());
-  await drag(await center(card('try-table')), 65, -22);
-  await saved;
-  assert.ok((await panel('try-table').boundingBox()).x > before.x + 20, 'Window moved with the node');
-  assert.equal(await toolbar.count(), 0, 'Dragging does not activate the node toolbar');
-  assert.equal(writes.length, 1);
-  const panStart = await panel('try-table').boundingBox();
-  const panned = page.waitForResponse(response => response.request().method() === 'PUT' && response.ok());
+  const [lexer, tokenizer] = expected;
+  await openByClick(lexer, 24);
+  await openByClick(tokenizer, 118);
   const area = await pane.boundingBox();
-  await drag({ x: area.x + area.width - 62, y: area.y + 132 }, 35, 22);
-  await panned;
-  const panEnd = await panel('try-table').boundingBox();
-  assert.ok(panEnd.x > panStart.x + 20 && panEnd.y > panStart.y + 10, 'Window moved with the viewport');
-  const zoomed = page.waitForResponse(response => response.request().method() === 'PUT' && response.ok());
-  const lineStart = await leader('try-table').locator('path').getAttribute('d');
-  await graph.getByRole('button', { name: '放大画布' }).click();
-  await zoomed;
-  assert.notEqual(await leader('try-table').locator('path').getAttribute('d'), lineStart);
-  assert.equal(writes.length, 3);
+  const scroll = id => panel(id).locator('.source-scroll');
+  const focusable = id => panel(id).locator('.loop-source-header button, .source-scroll').evaluateAll(controls =>
+    controls.map(control => {
+      control.focus({ preventScroll: true });
+      const focused = document.activeElement === control;
+      if (focused) control.blur();
+      return focused;
+    }));
+  await scroll(lexer.id).evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const line496 = panel(tokenizer.id).locator('.source-line').nth(496 - tokenizer.start);
+  await line496.evaluate(line => {
+    const scroll = line.closest('.source-scroll');
+    scroll.scrollTop += line.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 40;
+  });
+  const windows = await Promise.all(expected.map(({ id }) => panel(id).elementHandle()));
+  const readPlacement = async () => {
+    const matrix = await viewport.evaluate(el => {
+      const { a: zoom, e: x, f: y } = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return { zoom, x, y };
+    });
+    const panels = await Promise.all(expected.map(async ({ id }, i) => {
+      const box = await panel(id).boundingBox();
+      const node = await card(id).boundingBox();
+      assert.ok(await panel(id).evaluate((el, original) => el === original, windows[i]), id + ' keeps the same open window');
+      const points = await leader(id).locator('circle').evaluateAll(circles => circles.map(circle => {
+        const point = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value).matrixTransform(circle.getScreenCTM());
+        return { x: point.x, y: point.y };
+      }));
+      return { id, box, node, points, scroll: await scroll(id).evaluate(el => el.scrollTop),
+        offset: { x: (box.x - node.x - node.width / 2) / matrix.zoom, y: (box.y - node.y - node.height) / matrix.zoom } };
+    }));
+    return { ...matrix, panels };
+  };
+  const near = (actual, previous, description) => assert.ok(Math.abs(actual - previous) < 2,
+    description + ': ' + actual + ' versus ' + previous);
+  function verifyLeaders(state) {
+    for (const { id, box, node, points } of state.panels) {
+      assert.equal(points.length, 2, id + ' has a single leader');
+      for (const [point, bounds] of [[points[0], node], [points[1], box]]) {
+        const { x, y, width, height } = bounds;
+        assert.ok(point.x >= x - 1 && point.x <= x + width + 1 && point.y >= y - 1 && point.y <= y + height + 1);
+        near(Math.min(Math.abs(point.x - x), Math.abs(point.x - x - width),
+          Math.abs(point.y - y), Math.abs(point.y - y - height)), 0, id + ' leader touches its own border');
+      }
+    }
+  }
+  function verifyPosition(state, original) {
+    for (const [i, current] of state.panels.entries()) {
+      const previous = original.panels[i];
+      near(current.offset.x, previous.offset.x, current.id + ' horizontal canvas offset');
+      near(current.offset.y, previous.offset.y, current.id + ' vertical canvas offset');
+      near(current.box.width, previous.box.width, current.id + ' window width');
+      near(current.box.height, previous.box.height, current.id + ' window height');
+      assert.equal(current.scroll, previous.scroll, current.id + ' scroll progress');
+    }
+    verifyLeaders(state);
+  }
+  function verifyReturn(state, original) {
+    near(state.x, original.x, 'Canvas returns to the original x');
+    near(state.y, original.y, 'Canvas returns to the original y');
+    assert.equal(state.zoom, original.zoom);
+    verifyPosition(state, original);
+    for (const [i, current] of state.panels.entries()) {
+      near(current.box.x, original.panels[i].box.x, current.id + ' window x after return');
+      near(current.box.y, original.panels[i].box.y, current.id + ' window y after return');
+    }
+  }
+  async function saveLayout(gesture) {
+    const previous = writes.length;
+    const saved = page.waitForResponse(response => response.request().method() === 'PUT' && response.ok());
+    await gesture();
+    await saved;
+    assert.equal(writes.length, previous + 1);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  const firstPlacement = await readPlacement();
+  const second = firstPlacement.panels[1].box;
+  const edgeX = area.x + area.width - 185;
+  await drag({ x: second.x + 22, y: second.y + 13 }, edgeX - second.x, 0);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(writes.length, 0);
+  const before = await readPlacement();
+  assert.ok(before.panels.every(item => item.scroll > 0));
+  const visible496 = () => line496.evaluate(line => {
+    const bounds = line.getBoundingClientRect();
+    const scroll = line.closest('.source-scroll').getBoundingClientRect();
+    return bounds.top >= scroll.top && bounds.bottom <= scroll.bottom;
+  });
+  assert.ok(await visible496(), 'Tokenizer line 496 is in its scroll viewport');
+  await page.screenshot({ path: path.join(run, 'pan-before.png') });
+  const left = area.x + 140, right = area.x + area.width - 125;
+  const panRight = direction => {
+    const x = direction > 0 ? left : right;
+    return saveLayout(async () => {
+      const y = await page.evaluate(({ x, top }) => {
+        for (let y = top + 80; y < top + 350; y += 12) {
+          if (document.elementFromPoint(x, y)?.matches('.vue-flow__pane')) return y;
+        }
+      }, { x, top: area.y });
+      assert.ok(y !== undefined, 'Found canvas background to start the pan');
+      await drag({ x, y }, direction * (right - left), 0);
+    });
+  };
+  await panRight(1);
+  await panRight(1);
+  const away = await readPlacement();
+  await page.screenshot({ path: path.join(run, 'pan-away.png') });
+  const focusAway = await Promise.all(expected.map(({ id }) => focusable(id)));
+  await panRight(-1);
+  await panRight(-1);
+  const returned = await readPlacement();
+  await page.screenshot({ path: path.join(run, 'pan-returned.png') });
+  const overlap = box => Math.max(0, Math.min(box.x + box.width, area.x + area.width) - Math.max(box.x, area.x)) *
+    Math.max(0, Math.min(box.y + box.height, area.y + area.height) - Math.max(box.y, area.y));
+  report.pan = { area, firstPlacement, before, away, returned, focusAway, overlapAway: away.panels.map(({ box }) => overlap(box)) };
+  assert.equal(away.zoom, before.zoom);
+  assert.deepEqual(report.pan.overlapAway, [0, 0], 'Both source windows must completely leave the drawing area');
+  near(before.panels[0].box.x, firstPlacement.panels[0].box.x, 'Untouched window x');
+  near(before.panels[0].box.y, firstPlacement.panels[0].box.y, 'Untouched window y');
+  near(before.panels[1].box.x, edgeX, 'Dragged window x reaches the edge');
+  assert.ok(overlap(before.panels[1].box) > 0 && before.panels[1].box.x + before.panels[1].box.width > area.x + area.width);
+  assert.equal(await pane.evaluate(el => getComputedStyle(el).overflow), 'clip');
+  verifyPosition(away, before);
+  verifyReturn(returned, before);
+  assert.deepEqual(focusAway, [[false, false], [false, false]], 'Offscreen controls cannot take keyboard focus');
+  for (const { id } of expected) {
+    assert.deepEqual(await focusable(id), [true, true], id + ' controls are focusable again after returning');
+  }
+  assert.ok(await visible496());
+  report.checks.push('首开窗与拖过右边缘的窗完全离屏时不接收焦点；平移往返保留窗口、尺寸、滚动、第 496 行及引线归属，恢复键盘操作');
+
+  const zoomIn = graph.getByRole('button', { name: '放大画布' });
+  const zoomOut = graph.getByRole('button', { name: '缩小画布' });
+  await saveLayout(() => zoomIn.click());
+  const zoomed = await readPlacement();
+  assert.ok(zoomed.zoom > before.zoom);
+  verifyPosition(zoomed, before);
+  await movePanel(lexer.id, zoomed.panels[0].box.x - 45, zoomed.panels[0].box.y + 25);
+  const reparked = await readPlacement();
+  await saveLayout(() => zoomOut.click());
+  const zoomedOut = await readPlacement();
+  verifyPosition(zoomedOut, reparked);
+  await saveLayout(() => zoomIn.click());
+  verifyReturn(await readPlacement(), reparked);
+  await saveLayout(async () => drag(await center(card(lexer.id)), 65, -22));
+  const moved = await readPlacement();
+  assert.ok(moved.panels[0].node.x > reparked.panels[0].node.x + 20, 'Dragged the owning node');
+  assert.ok(moved.panels[0].box.x > reparked.panels[0].box.x + 20, 'Window moved with the node');
+  verifyPosition(moved, reparked);
+  assert.equal(await toolbar.count(), 0, 'Dragging does not activate the node toolbar');
+  const savedLayouts = writes.length;
+  assert.equal(savedLayouts, 8);
   await page.reload();
   await card('try-table').waitFor();
   assert.equal(await graph.locator('.loop-node-source, .node-source-leader').count(), 0);
-  report.checks.push('移动节点、平移和缩放跟随，各只保存一次既有布局，刷新收起窗与引线');
+  report.checks.push('非初始缩放下重新摆窗，缩放往返及拖所属节点保留图上偏移和引线；画布手势各保存一次，刷新收起');
 
   await page.setViewportSize({ width: 960, height: 275 });
   await page.goto('about:blank');
@@ -249,7 +385,7 @@ try {
   const sidebarSource = page.locator('.loop-source-panel:not(.loop-node-source):visible');
   await sidebarSource.waitFor();
   assert.match(await sidebarSource.locator('.source-line').nth(496 - expected[1].start).innerText(), /496.*\.length/u);
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, savedLayouts);
   report.checks.push('960 × 275 的短分屏由附注进入右栏，固定源码仍可读');
   assert.deepEqual(errors, []);
 } finally {

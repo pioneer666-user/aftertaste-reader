@@ -224,3 +224,13 @@ US2 在 US1 的已保存读回上增加图例。US3 复用已具备阅读与图�
 - [x] T068 [US9] 在 `src/web/style.css` 共用源码主题颜色，由 `tests/browser/loop-source-ranges.mjs` 核多语言着色。
 
 **Dependencies & Execution Order** T062 给出检查预期，T063 和 T064 共用既有读源数据，完成后接通 T065。T066 验证真实入口。试读反馈增量由 T067、T068 补充曲线叠放和多语言着色验证。
+
+## D072 · User Story 9 增量（P1）
+
+**Independent Test** 按 SC-024 保留一扇首开窗，把另一扇拖到边缘，平移离屏后原路返回。
+
+- [x] T069 [US9] 在 `tests/browser/loop-node-source.mjs` 增加 Marked 双窗离屏往返断言并复现基线。
+- [x] T070 [US9] 在 `src/web/LoopNodeSource.vue` 只做一次首开选位，按相对节点的画布偏移投影窗与引线（FR-025）。
+- [x] T071 [US9] 运行 `tests/browser/loop-node-source.mjs` 的双窗跨屏段及受影响回归，检查非初始缩放摆放、位置及滚动复原、焦点与短分屏入口；固定桌面试读构建及三段画面（SC-024）。
+
+**Dependencies & Execution Order** T069 定下可观察预期，T070 修复后按 T071 验证并交回。

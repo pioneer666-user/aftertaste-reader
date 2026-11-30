@@ -122,3 +122,5 @@ node tests/browser/loop-reader.mjs
 ## D070 · Marked 并排对读
 
 按 [D068 盲测说明](../../experiments/D068-loop-tutorial-authoring/README.md) 准备固定 Marked 试读。把项目路径设为 `AFTERTASTE_MARKED_PROJECT`，用 Node 24 构建后，从本仓库执行 `node tests/browser/loop-node-source.mjs`。脚本复制该样例，在两种桌面宽度核 SC-024。另串行运行直接行段、附注、教程、选文历史回归，覆盖样例中的同文件步骤、右栏、预测与揭晓以及选文操作。
+
+D072 沿用同一用例。保持词法器窗口的初始位置，滚动列数判断窗口至第 496 行，把它拖过右边缘。拖动空白处让两窗完全离屏，再原路返回，检查摆放、滚动和各自引线。回归在 `.local/D072/` 保留平移前、完全离屏及返回画面和坐标。
