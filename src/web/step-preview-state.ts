@@ -1,14 +1,27 @@
 import { computed, ref, watch } from 'vue';
 
 // The card and its preview share an owner across pointer and keyboard transitions.
-export function useStepPreview(enabled: () => boolean, visible: (id: string) => boolean) {
+export function useStepPreview(enabled: () => boolean, visible: (id: string) => boolean,
+  automatic: () => string, manualEnabled: () => boolean) {
   const pointed = ref(''), focused = ref(''), dismissed = ref('');
+  const automaticDismissed = ref(false);
+  const stepVisit = ref(0);
   const owner = ref(''), leaving = ref(false), keyboardFirst = ref(false);
+  const fallback = computed(() => {
+    const id = automatic();
+    return enabled() && !automaticDismissed.value && visible(id) ? id : '';
+  });
   const wanted = computed(() => {
+    if (!enabled() || !manualEnabled()) return fallback.value;
     const preferFocus = keyboardFirst.value || document.activeElement?.closest('.loop-step-preview');
     const id = preferFocus && focused.value ? focused.value : pointed.value || focused.value;
-    return enabled() && id !== dismissed.value && visible(id) ? id : '';
+    return id !== dismissed.value && visible(id) ? id : fallback.value;
   });
+  let openTimer: number | undefined, closeTimer: number | undefined;
+  function cancelTimers() {
+    window.clearTimeout(openTimer);
+    window.clearTimeout(closeTimer);
+  }
   function step(target: EventTarget | null) {
     return target instanceof Element ? target.closest<HTMLElement>('[data-step], [data-preview-for]')?.dataset : undefined;
   }
@@ -36,27 +49,41 @@ export function useStepPreview(enabled: () => boolean, visible: (id: string) => 
     if (dismissed.value !== pointed.value && dismissed.value !== focused.value) dismissed.value = '';
   }
   function reset() {
+    cancelTimers();
     dismissed.value = pointed.value || focused.value;
     pointed.value = focused.value = owner.value = '';
     leaving.value = false;
   }
+  function enterStep() {
+    reset();
+    automaticDismissed.value = false;
+    stepVisit.value++;
+  }
   function escape(event: KeyboardEvent, area: HTMLElement | undefined) {
     if (event.key !== 'Escape' || (!owner.value && !wanted.value)) return;
-    const id = wanted.value || owner.value;
-    dismissed.value = id;
+    const id = owner.value || wanted.value;
+    dismissed.value = pointed.value || focused.value || id;
+    automaticDismissed.value = true;
+    cancelTimers();
     if (document.activeElement?.closest('.loop-step-preview')) {
       area?.querySelector<HTMLButtonElement>('[data-step="' + CSS.escape(id) + '"]')?.focus({ preventScroll: true });
     }
+    if (focused.value) dismissed.value = focused.value;
     event.preventDefault();
     event.stopPropagation();
   }
 
-  watch([wanted, focused], ([id], _, onCleanup) => {
-    let openTimer: number | undefined, closeTimer: number | undefined;
-    onCleanup(() => { window.clearTimeout(openTimer); window.clearTimeout(closeTimer); });
+  watch([wanted, focused, fallback, enabled, manualEnabled, stepVisit], ([id], _, onCleanup) => {
+    onCleanup(cancelTimers);
+    cancelTimers();
     if (owner.value && (!enabled() || !visible(owner.value))) { reset(); return; }
     if (id === owner.value) { leaving.value = false; return; }
-    if (id && id === focused.value) { leaving.value = false; owner.value = id; return; }
+    if (!manualEnabled() && !id) { reset(); return; }
+    if (id && (id === focused.value || id === fallback.value)) { leaving.value = false; owner.value = id; return; }
+    if (id && fallback.value && owner.value === fallback.value) {
+      openTimer = window.setTimeout(() => { owner.value = id; }, 350);
+      return;
+    }
     if (owner.value) {
       leaving.value = true;
       closeTimer = window.setTimeout(() => { owner.value = ''; }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 100);
@@ -64,5 +91,5 @@ export function useStepPreview(enabled: () => boolean, visible: (id: string) => 
     if (id) openTimer = window.setTimeout(() => { leaving.value = false; owner.value = id; }, 350);
   }, { flush: 'post' });
   watch(enabled, ok => { if (!ok) reset(); }, { flush: 'sync' });
-  return { owner, leaving, point, focus, blur, escape };
+  return { owner, leaving, point, focus, blur, escape, enterStep };
 }

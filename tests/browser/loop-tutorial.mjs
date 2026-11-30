@@ -35,6 +35,10 @@ try {
   const start = () => button('开始教程').click();
   const exit = () => button('退出教程').click();
   const zoom = () => button('放大画布').click();
+  const preview = graph.locator('.loop-step-preview:popover-open');
+  const card = id => graph.locator('[data-step="' + id + '"]');
+  const shown = id => preview.and(graph.locator('[data-preview-for="' + id + '"]')).waitFor();
+  const noPreview = () => preview.waitFor({ state: 'hidden' });
   let delay = '', held;
   await page.route('**/api/loops/*/layout', async route => {
     const body = route.request().postDataJSON();
@@ -60,8 +64,21 @@ try {
   assert.equal(await graph.locator('[data-step="reject"]').count(), 1);
   await graph.locator('.cards-toggle').click();
   await start();
+  await graph.locator('[data-tutorial-step="enter"]').waitFor();
+  await graph.locator('.tutorial-leader circle').waitFor();
+  assert.equal(await preview.count(), 0);
   await next();
   await settle();
+  // Wait for the real camera transform to stop before comparing a same-focus step.
+  await graph.locator('.vue-flow__transformationpane').evaluate(el => new Promise(resolve => {
+    let previous = el.style.transform, lastChange = performance.now();
+    function check(now) {
+      if (el.style.transform !== previous) { previous = el.style.transform; lastChange = now; }
+      if (now - lastChange >= 120) resolve();
+      else requestAnimationFrame(check);
+    }
+    requestAnimationFrame(check);
+  }));
   const prediction = await snap(), predictionViewport = await view();
   assert.equal(prediction.count.trim(), '02 / 06');
   assert.ok(!prediction.nodes.includes('reject') && !prediction.nodes.includes('reserve'));
@@ -69,7 +86,8 @@ try {
   await settle();
   assert.equal(await view(), predictionViewport);
   await next();
-  await graph.locator('[data-tutorial-step="reject"] details[open]').waitFor();
+  await graph.locator('[data-tutorial-step="reject"]').waitFor();
+  await shown('reject');
   assert.equal(await graph.locator('[data-route-edge]').count(), 1);
   await graph.locator('.tutorial-card').getByRole('button', { name: '对照源码' }).click();
   const source = page.locator('#loop-source-' + loopId + ':visible');
@@ -89,16 +107,36 @@ try {
   await graph.locator('[data-tutorial-step="compare"]').waitFor();
   await next();
   await settle();
-  assert.equal(await graph.locator('.tutorial-card summary').innerText(), '库存规则核对请求数量');
+  await shown('decision');
+  const reserveCallout = graph.locator('[data-tutorial-step="reserved"]');
+  assert.equal(await reserveCallout.locator('details').count(), 0);
+  const compareSource = reserveCallout.getByRole('button', { name: '对照源码 · 库存规则核对请求数量' });
+  const beforeHover = await view();
+  await card('reserve').hover();
+  await shown('reserve');
+  await compareSource.waitFor();
+  assert.equal(await view(), beforeHover);
+  await graph.locator('.tutorial-count').hover();
+  await shown('decision');
+  await page.keyboard.press('Escape');
+  await noPreview();
+  await settle();
+  assert.equal(await preview.count(), 0);
+  await card('reserve').hover();
+  await shown('reserve');
+  await back(); await next();
+  await shown('decision');
   assert.equal(await graph.locator('[data-route-edge]').count(), 2);
   assert.equal(await graph.locator('[data-tutorial-history]').count(), 1);
   await page.screenshot({ path: path.join(files.run, 'compare.png') });
-  await graph.locator('.tutorial-card').getByRole('button', { name: '对照源码' }).click();
+  await compareSource.click();
   await source.waitFor();
+  assert.equal(await source.locator('.loop-source-header strong').innerText(), 'stock.mjs');
   for (let i = 0; i < 4; i++) await back();
   await settle();
   assert.deepEqual(await snap(), prediction);
   assert.equal(await source.count(), 0);
+  assert.equal(await preview.count(), 0);
   assert.equal(await graph.locator('.canvas-inspector').isVisible(), false);
   await exit();
   await settle();
