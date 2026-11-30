@@ -28,10 +28,12 @@
 完成后给阅读链接和起读位置，浏览器我自己打开。如果本机权限挡住链接，告诉我起读位置和实际诊断。
 ```
 
-**重建画布。** 在独立目录用同包构建，解包至 `.local/D071/first-pair/package`。以桌面账号从本机固定 Marked Git 来源分别 `git clone --no-checkout` 至 `reader-a`、`reader-b`，核 `HEAD` 为上述完整提交。将两份归档成品分别放到对应项目的 `docs/aftertaste/loops/marked-gfm-breaks/current/loop.json`。成品只存讲解与引用，工具从 Git 取源码。下列脚本使用仓库已有 Playwright 和 Edge，串行打开实际包的 CLI 和正式画布，关闭各自实例后再继续。
+**重建画布。** 在独立目录用同包构建，解包至 `.local/D071/first-pair/package`。以桌面账号从本机固定 Marked Git 来源分别 `git clone --no-checkout` 至 `reader-a`、`reader-b`，核 `HEAD` 为上述完整提交。将两份归档成品分别放到对应项目的 `docs/aftertaste/loops/marked-gfm-breaks/current/loop.json`。成品只存讲解与引用，工具从 Git 取源码。从开发仓库根执行下列命令。脚本使用仓库已有 Playwright 和 Edge，串行打开实际包的 CLI 和正式画布，关闭各自实例后再继续。
 
 ```powershell
-$node24 = (Get-Command node).Source
+$localNode24 = Join-Path (Get-Location) '.local/D009/runtime/node.exe'
+$node24 = if (Test-Path -LiteralPath $localNode24) { $localNode24 } else { (Get-Command node.exe -ErrorAction Stop).Source }
+if ((& $node24 --version) -notmatch '^v24\.') { throw '请先将 Node.js 24 放在 PATH 后重试。' }
 & $node24 experiments/D071-loop-depth/check-desktop.mjs a marked-gfm-breaks 43731 select-inline-rules match-paragraph-text
 & $node24 experiments/D071-loop-depth/check-desktop.mjs b marked-gfm-breaks 43732 choose-rules gfm-breaks-rule br-token
 ```
