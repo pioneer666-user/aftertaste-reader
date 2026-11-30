@@ -1,6 +1,6 @@
 # 项目待办
 
-闭环讲解深度（B011）是 alpha.3 的核心。当前先让讲解 AI 针对一个真实问题制作和修订可播放的教程，再用陌生项目检验选行与讲解节奏。[D068 制作任务](../work/2026/11/D068-loop-tutorial-authoring/task.md) · [D067 动效回执](../work/2026/11/D067-loop-tutorial-motion/handoff.md)
+闭环讲解深度（B011）是 alpha.3 的核心。当前先解决教程旁白和节点原文同屏阅读时的区分与避让。[D069 阅读任务](../work/2026/11/D069-loop-tutorial-callout/task.md) · [D068 教程制作回执](../work/2026/11/D068-loop-tutorial-authoring/handoff.md)
 
 ## 下一阶段想试的讲解
 
@@ -14,7 +14,7 @@
 
 作者已定的退出边界：教程中的换步和关闭只改变本页状态。读者从哪一步退出，就停在哪一步的视野，沿用当前展开的分支和手牌继续自由操作。之后读者主动触发现有布局保存时，才将当时支持持久化的布局字段一起保存。挂点、手牌、待拾和成交结果只在本页内存中生效；卡面内容与交易规则沿用讲解 AI 制作的资料。
 
-六步库存原型已由作者试过。[教程协议](../../specs/008-loop-authoring/contracts/tutorial.md)配有[库存分支](../../specs/008-loop-authoring/examples/stock-tutorial/tutorial.json)和[答卷连续交易](../../specs/008-loop-authoring/examples/answer-tutorial/tutorial.json)两份样例。独立讲解 AI 在新项目上的 D064 选行与教程编排仍待盲测。[验证方法](../../specs/008-loop-authoring/quickstart.md#tutorial-format-trial)
+六步库存原型已由作者试过。[教程协议](../../specs/008-loop-authoring/contracts/tutorial.md)配有[库存分支](../../specs/008-loop-authoring/examples/stock-tutorial/tutorial.json)和[答卷连续交易](../../specs/008-loop-authoring/examples/answer-tutorial/tutorial.json)两份样例。独立讲解 AI 已在 Marked 固定提交上完成选行和教程编排；作者可继续反馈第 2 步的源码证据和七步阅读节奏。[盲测首稿与交回稿](../../experiments/D068-loop-tutorial-authoring/README.md)
 
 讲解 AI 准备步骤，读者控制节奏。先试用现有的前后换步、示例高亮和问句开关，在关键节点停一下，看进入的值、经过的判断和出去的值。若仍看不清变化，可试一个沿边移动的小球或小星星，随时能查看它带的值，读者确认才穿过节点。另一种试法是让读者拖动进度。先看哪种操作能帮读者说清那一次变化。[闭环阅读与示例](../../specs/009-loop-reader/spec.md)
 
