@@ -49,6 +49,8 @@ const commands: Record<string, { allowed: string[]; required: string[] }> = {
   'read-loop': { allowed: ['--project', '--id', '--format'], required: ['--project', '--id'] },
   'read-loop-cards': { allowed: ['--project', '--id'], required: ['--project', '--id'] },
   'write-loop-cards': { allowed: ['--project', '--id', '--input'], required: ['--project', '--id', '--input'] },
+  'read-loop-tutorial': { allowed: ['--project', '--id'], required: ['--project', '--id'] },
+  'write-loop-tutorial': { allowed: ['--project', '--id', '--input'], required: ['--project', '--id', '--input'] },
 };
 
 function argumentsFor(argv: string[]): { command: string; options: Map<string, string> } {
@@ -162,7 +164,7 @@ async function main(): Promise<void> {
           options.get('--field')!, commit, expected, text);
       }
       process.stdout.write(JSON.stringify({ ok: true, result }) + '\n');
-    } else if (['create-loop', 'read-loop', 'write-loop-cards', 'read-loop-cards'].includes(command)) {
+    } else if (['create-loop', 'read-loop', 'write-loop-cards', 'read-loop-cards', 'write-loop-tutorial', 'read-loop-tutorial'].includes(command)) {
       const loops = new LoopService(service, new DocumentService(service, new DocumentFileStore()),
         new GraphService(service, new GraphFileStore()), new LoopFileStore());
       const id = options.get('--id')!;
@@ -184,7 +186,10 @@ async function main(): Promise<void> {
       } else {
         const inputPath = options.get('--input');
         if (inputPath) requestContext = { ...requestContext, inputPath };
-        const result = await loops.cards(projectRoot, id, inputPath ? { path: inputPath, value: await readLoopInput(inputPath, true) } : undefined);
+        const tutorial = command.endsWith('-tutorial');
+        const input = inputPath ? { path: inputPath, value: await readLoopInput(inputPath,
+          tutorial ? 'LOOP_TUTORIAL_INVALID' : 'LOOP_CARDS_INPUT_INVALID') } : undefined;
+        const result = tutorial ? await loops.tutorial(projectRoot, id, input) : await loops.cards(projectRoot, id, input);
         process.stdout.write(JSON.stringify({ ok: true, result }) + '\n');
       }
     } else {
@@ -238,7 +243,9 @@ async function main(): Promise<void> {
       code: problem.code, message: problem.message, nextStep: problem.nextStep, context: { ...requestContext, ...problem.context },
       ...(problem instanceof GraphError && problem.diagnostics.length ? { diagnostics: problem.diagnostics } : {}),
     } })}\n`);
-    process.exitCode = ['INVALID_ARGUMENT', 'INVALID_PATH', 'BLOCK_PLAN_INVALID', 'GRAPH_INPUT_INVALID', 'LOOP_INPUT_INVALID', 'LOOP_CARDS_INPUT_INVALID'].includes(problem.code) ? 2 : 1;
+    const invalidInput = ['INVALID_ARGUMENT', 'INVALID_PATH', 'BLOCK_PLAN_INVALID', 'GRAPH_INPUT_INVALID', 'LOOP_INPUT_INVALID', 'LOOP_CARDS_INPUT_INVALID'].includes(problem.code) ||
+      (process.argv[2] === 'write-loop-tutorial' && problem.code === 'LOOP_TUTORIAL_INVALID');
+    process.exitCode = invalidInput ? 2 : 1;
   }
 }
 

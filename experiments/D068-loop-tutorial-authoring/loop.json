@@ -1,0 +1,158 @@
+{
+  "format": "aftertaste-loop/v1",
+  "id": "marked-gfm-table-width",
+  "source_commit": "b4eb83bbb48107720d95162ccecf829ba16be91e",
+  "project_prefix": "",
+  "examples": [
+    {
+      "name": "只写一格分隔行",
+      "scenario": "教学示例。GFM 已启用。第一行 `| Item | Count |`，第二行 `| --- |`，第三行 `| Tea | 2 |`。",
+      "steps": [
+        "try-table",
+        "column-check",
+        "keep-paragraph",
+        "dispatch-html",
+        "render-paragraph"
+      ]
+    },
+    {
+      "name": "补齐第二格",
+      "scenario": "教学示例。GFM 已启用。在同样的表头和数据行之间写 `| --- | --- |`。",
+      "steps": [
+        "try-table",
+        "column-check",
+        "build-table",
+        "dispatch-html",
+        "render-table"
+      ]
+    }
+  ],
+  "title": "Marked 为什么没有生成两列表格",
+  "goal": "从同一组 GFM Markdown 的两种写法追到浏览器收到的 HTML",
+  "explanation": "这份 Markdown 通过表格规则的初步匹配。分词器发现表头有 2 格、分隔行有 1 格，直接返回空结果。词法器继续尝试其他块规则，这个示例最终成为普通段落并生成 `<p>`。在第二行补上一个 `---` 分隔格，同一份数据就能生成 `<table>`。",
+  "entry": "try-table",
+  "edges": [
+    {
+      "from": "try-table",
+      "to": "column-check",
+      "reason": "词法器将当前位置的源文本交给表格分词器。"
+    },
+    {
+      "from": "column-check",
+      "to": "keep-paragraph",
+      "reason": "表格分词器直接返回空结果，词法器保留原文并继续尝试其他块规则。",
+      "label": "2 格与 1 格"
+    },
+    {
+      "from": "column-check",
+      "to": "build-table",
+      "reason": "长度检查通过后，表格分词器沿同一方法继续处理对齐和数据行。",
+      "label": "2 格与 2 格"
+    },
+    {
+      "from": "keep-paragraph",
+      "to": "dispatch-html",
+      "reason": "词法器将段落 token 收进列表，解析器随后处理这个列表。"
+    },
+    {
+      "from": "build-table",
+      "to": "dispatch-html",
+      "reason": "表格 token 返回给词法器并加入列表，解析器随后处理这个列表。"
+    },
+    {
+      "from": "dispatch-html",
+      "to": "render-paragraph",
+      "reason": "段落分支调用段落渲染方法生成 HTML。",
+      "label": "paragraph"
+    },
+    {
+      "from": "dispatch-html",
+      "to": "render-table",
+      "reason": "表格分支调用表格渲染方法生成 HTML。",
+      "label": "table"
+    }
+  ],
+  "reading_order": [
+    "try-table",
+    "column-check",
+    "keep-paragraph",
+    "dispatch-html",
+    "render-paragraph",
+    "build-table",
+    "render-table"
+  ],
+  "nodes": [
+    {
+      "id": "try-table",
+      "path": "src/Lexer.ts",
+      "title": "词法器尝试识别表格",
+      "explanation": "在 GFM 模式下，词法器把当前位置的 Markdown 交给表格分词器。得到表格 token 才会按其原文长度消费字符，并把它放进 token 列表。",
+      "lines": {
+        "start": 212,
+        "end": 225
+      }
+    },
+    {
+      "id": "column-check",
+      "path": "src/Tokenizer.ts",
+      "title": "数表头格和分隔格",
+      "explanation": "表格规则先匹配候选文本，再把第一行拆成 `Item`、`Count`，把第二行拆成对齐标记。`| --- |` 的两侧竖线是边界，中间只有 1 格。长度检查要求两组格数相同，两格的第三行要到检查通过后才会拆开。",
+      "annotation": "先看分隔行有几格，再看第 496 行怎样比较两组长度。",
+      "lines": {
+        "start": 473,
+        "end": 499
+      }
+    },
+    {
+      "id": "keep-paragraph",
+      "path": "src/Lexer.ts",
+      "title": "三行被识别为段落",
+      "explanation": "表格检查提前返回，词法器仍持有同样的三行。在这个带边界竖线的示例里，后续规则最终把它们放进一个 `paragraph` token。",
+      "lines": {
+        "start": 239,
+        "end": 255
+      }
+    },
+    {
+      "id": "build-table",
+      "path": "src/Tokenizer.ts",
+      "title": "用两列表头组装表格",
+      "explanation": "把第二行写成 `| --- | --- |` 后，两组长度都是 2。分词器生成两列的表头，按表头宽度拆开 `Tea` 和 `2`，然后返回 `table` token。",
+      "lines": {
+        "start": 500,
+        "end": 533
+      }
+    },
+    {
+      "id": "dispatch-html",
+      "path": "src/Parser.ts",
+      "title": "解析器按 token 类型选渲染器",
+      "explanation": "解析器收到分好的块，用 `paragraph` 或 `table` 类型选择相应的渲染方法。到这里列数检查已经结束。",
+      "lines": {
+        "start": 76,
+        "end": 95
+      }
+    },
+    {
+      "id": "render-paragraph",
+      "path": "src/Renderer.ts",
+      "title": "段落生成 <p>",
+      "explanation": "段落渲染器把这三行的内联内容包进 `<p>`。在这个输入里竖线只是段落中的普通字符。",
+      "lines": {
+        "start": 110,
+        "end": 112
+      }
+    },
+    {
+      "id": "render-table",
+      "path": "src/Renderer.ts",
+      "title": "表格生成 <table>",
+      "explanation": "表格渲染器用表头和数据行组装 `<thead>` 与 `<tbody>`，再包进 `<table>`。",
+      "lines": {
+        "start": 114,
+        "end": 143
+      }
+    }
+  ],
+  "legends": []
+}

@@ -6,7 +6,7 @@
 
 ## Summary
 
-**教程格式设计候选。** 在已有闭环旁放可选教程。先对照 [JSON Schema](contracts/tutorial.schema.json) 验结构，再用同图节点、开关、可见关系及可选卡包逐步校验。设计验证脚本只读输入并输出每步入口，正式阅读入口支持无卡与用卡播放，制作工具另单接入。[协议](contracts/tutorial.md) · [验证入口](quickstart.md#tutorial-format-trial)
+**D068 增量** 让讲解 AI 从同包指南和正式命令制作、补做、修订与重读教程。写入前用播放器的推导函数验证全稿，成功时安全发布原稿，读回时重新验证并保留省略项。[协议](contracts/tutorial.md) · [快验](quickstart.md#tutorial-format-trial)
 
 创建与读取沿用两类图共用的选填字段校验。步骤边、逐步库用法与所选文件用法快照分别读写。
 
@@ -26,7 +26,7 @@ Skill 引导选定固定源码能支持的路线。CLI 校验并一次发布闭�
 
 **Primary Dependencies** 现有固定取源、文档块和依赖图模块，新增依赖为零
 
-**Storage** alpha.2 读取目标项目 `docs/aftertaste/loops/<loop-id>/current/loop.json`。D060 在同目录发布可选的 [cards.json](data-model.md#card-authoring)，整批校验后以同目录暂存和安全替换发布。
+**Storage** 目标项目 `docs/aftertaste/loops/<loop-id>/current/` 放闭环图和可选的卡片及教程文件。两种附属资料整批校验后用同目录暂存与安全替换发布。
 
 **Testing** Node test runner、隔离的真实 Git 项目、真实 CLI、产品 Skill 订单试讲
 
@@ -36,7 +36,7 @@ Skill 引导选定固定源码能支持的路线。CLI 校验并一次发布闭�
 
 **Performance Goals** 每个参与文件在一次生成或读回中只取对应固定源码一次，图例使用一次图快照
 
-**Constraints** 源码只引用，闭环只创建，路线与讲法由 Skill 确认，教学偏好写入归 Skill 并遵循 005 的保护边界
+**Constraints** 源码只引用，路线与讲法由 Skill 确认，教学偏好写入归 Skill 并遵循 005 的保护边界
 
 **Scale/Scope** 一条从读者的问题追到结果的跨文件路线，含主线、分支、汇合及可选图例
 
@@ -52,7 +52,7 @@ Skill 引导选定固定源码能支持的路线。CLI 校验并一次发布闭�
 
 D050 前后检查沿原条件，新增的共同项目讲法和写入时点由任务批准。已存闭环结构与固定源码仍由原 CLI 核验，两条新生成入口共用 005 偏好模型。独审绑定真实首次、换会话和读回证据。
 
-教程设计沿用固定提交与卡包的归属，草稿只含教学文案、引用和入口状态。现有画布的显隐规则与卡包解析用于设计验证；读者的手牌及教程步序不进个人布局。读者体验、真实制作入口及其写入保全需随未来实现验收。
+**D068 研究前与设计后复核** I 对应已批准的用户故事 8 与 U101。II 教程只存本图引用、文案及入口状态，安全替换限制在教程文件。III 正式命令复用现有播放器推导与卡片解析，继续使用原画布。IV 在安装包中复跑成功、失败和修订路径，由新讲解 AI 盲测，独审绑定候选。V 在原 008 的已解析模板结构内增量维护需求、方案及任务。无需增加复杂度例外。
 
 ## Project Structure
 
@@ -75,12 +75,15 @@ specs/008-loop-authoring/
 src/core/loops.ts
 src/core/dependency-graph.ts
 src/core/document-blocks.ts
+src/core/loop-tutorial.ts
 src/application/loops.ts
 src/adapters/loop-store.ts
 src/cli/main.ts
 skills/aftertaste-reader/references/loops.md
+skills/aftertaste-reader/references/tutorial.md
 tests/fixtures/loop-authoring.mjs
 tests/integration/loops.test.mjs
+tests/integration/loop-tutorial.test.mjs
 ```
 
 **Structure Decision** 纯规则管结构及引用关系，用例负责校验与取源，适配器管目录和发布。CLI 提供 JSON 及无需持久源码的 Markdown 读回。
@@ -96,3 +99,7 @@ tests/integration/loops.test.mjs
 ## D060 · 卡片制作与修订
 
 解析器在核心层核卡、交易与教学节点引用。应用层读取该图、解释卡片诊断并绑定实际固定提交；存储沿项目资料路径保护与文件暂存惯例。CLI 制作和读回、阅读器投影复用验证。先以合成 Git 项目走完 [quickstart](quickstart.md)，再接 [009 阅读](../009-loop-reader/plan.md)。沿用宪法五项检查，写入仅限卡片资料，源码仍取引用，无新增依赖。
+
+## D068 · 教程制作与修订
+
+CLI 组装现有闭环用例与文件适配器。用例先取得合法闭环，稿件明确使用卡时才解析该图卡包，复用 `resolveTutorial` 检查每步。将验证过的 v1 原稿作为单文件替换输入，读取时返回原稿和实际固定提交。路径、暂存、目标原字节校验与发布复用卡片机制。失败时自由读图继续使用现有降级路径。安装包按需加载制作指南和命令范例。完整路径及反例见 [快验](quickstart.md#tutorial-format-trial)。

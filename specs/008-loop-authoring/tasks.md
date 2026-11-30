@@ -115,3 +115,24 @@ T006 编辑 Skill 路由和教学指导时，T004 可以单独编辑用例。两
 - [x] T022 按 `specs/008-loop-authoring/quickstart.md` 用 `.local/D064/<run-id>/` 复跑零讲解试读，保留实际操作和固定候选入口。
 
 **Dependencies & Execution Order** 复用前序基础阶段。T018 先观察旧行为，T019 先于 T020。T020、T021 完成后走 T022 和 009 的桌面验收。串行验证。
+
+## D068 · User Story 8（P1）
+
+**Goal** 从固定源码或已有闭环制作能打开、能按步修订的教程。
+
+**Independent Test** 用候选安装包制作一篇无卡稿与一篇有卡稿，重开读一处局部修订，核对失败稿不会覆盖成品。再用陌生项目执行盲测。
+
+### Tests for User Story 8
+
+- [x] T023 [US8] 在 `tests/integration/loop-tutorial.test.mjs` 覆盖首次写、读回原稿、坏稿保全、受保护的替换、只读及修订（FR-015、SC-015）。
+
+### Implementation for User Story 8
+
+- [x] T024 [US8] 在 `src/core/loop-tutorial.ts`、`src/application/loops.ts` 和 `src/adapters/loop-store.ts` 复用全稿检查与安全文件替换。只保存原稿字段，缺席与无效区分（FR-013、015）。
+- [x] T025 [US8] 在 `src/cli/main.ts` 接通两条命令。在 `skills/aftertaste-reader/SKILL.md`、`references/tutorial.md`、`references/loops.md`、`references/tools.md` 接通选择性读取、Git 可见性、编排、原稿修订和现有起读交付（FR-014、015）。
+
+### Polish & Cross-Cutting Concerns
+
+- [x] T026 按 `specs/008-loop-authoring/quickstart.md` 用 `.local/D068/<run-id>/` 完成安装包和桌面检查、陌生项目盲测及独审，交 D068 固定候选与回执（SC-015、016）。
+
+**Dependencies & Execution Order** 沿用故事 7 的直接行段与 D065–D067 的播放器。先运行 T023 观察旧入口，再顺序实施 T024、T025 和 T026。资源验证串行。
