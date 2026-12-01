@@ -1,79 +1,37 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, ref, watchPostEffect } from 'vue';
 import { renderMarkdown } from './markdown.js';
 import { translate, type Language } from './i18n.js';
-import { canvasCards, canvasControls, watchCanvasGeometry } from './canvas-overlays.js';
+import { previewSize } from './attached-panels.js';
 
-const props = defineProps<{ stepId: string; explanation: string; language: Language; leaving: boolean; id: string; tutorial: boolean }>();
-const emit = defineEmits<{ placed: [visible: boolean] }>();
+const props = defineProps<{ stepId: string; explanation: string; language: Language; leaving: boolean; id: string }>();
 const html = computed(() => renderMarkdown(props.explanation));
-const root = ref<HTMLElement>(), body = ref<HTMLElement>();
+const body = ref<HTMLElement>();
 const clipped = ref(false);
-let cleanup: (() => void) | undefined;
-
-onMounted(() => {
-  const bubble = root.value!, content = body.value!;
-  const card = bubble.parentElement!.querySelector<HTMLButtonElement>('.loop-node')!;
-  const area = card.closest('.graph-area')!, workspace = area.closest('.canvas-workspace')!;
-  // Screen-space dimensions keep the type size constant through canvas zoom.
-  let displayed = false;
-  function place(elements: Element[]) {
-    const bounds = area.getBoundingClientRect(), anchor = card.getBoundingClientRect();
-    const left = Math.max(0, bounds.left) + 5, right = Math.min(innerWidth, bounds.right) - 5;
-    const top = Math.max(0, bounds.top) + 5, bottom = Math.min(innerHeight, bounds.bottom) - 5;
-    const center = (anchor.left + anchor.right) / 2;
-    const obstacles = elements.filter(el => el !== card).map(el => el.getBoundingClientRect())
-      .filter(r => r.width && r.height && r.bottom > top && r.top < bottom);
-    let best: { x: number; width: number; height: number; tail: number; score: number; below: boolean } | undefined;
-    if (anchor.bottom > top && anchor.top < bottom && anchor.right > left && anchor.left < right) {
-      for (const below of props.tutorial ? [false, true] : [false]) {
-        const edge = below ? anchor.bottom + 10 : anchor.top - 10;
-        const nearby = obstacles.filter(r => below ? r.bottom > anchor.bottom : r.top < anchor.top);
-        for (const width of [326, 266, 206].map(w => Math.min(w, right - left))) {
-          if (width < 160) continue;
-          const ideal = center - width / 2;
-          const positions = [ideal, left, right - width, ...nearby.flatMap(r => [r.left - width - 4, r.right + 4])];
-          for (const pos of positions) {
-            const x = Math.max(left, Math.min(right - width, pos));
-            const tailLeft = Math.max(anchor.left + 3, x + 15), tailRight = Math.min(anchor.right - 3, x + width - 15);
-            if (tailRight < tailLeft) continue;
-            const tail = Math.max(tailLeft, Math.min(tailRight, center));
-            const limit = nearby.reduce((y, r) => r.left < x + width && r.right > x
-              ? below ? Math.min(y, r.top - 4) : Math.max(y, r.bottom + 4) : y, below ? bottom : top);
-            const height = Math.min(214, Math.floor(below ? limit - edge : edge - limit));
-            if (height < 62) continue;
-            const score = Math.min(height, Math.max(88, content.scrollHeight + 24)) * width - Math.abs(ideal - x) - (below ? 160 : 0);
-            if (!best || score > best.score) best = { x, width, height, tail, score, below };
-          }
-        }
-      }
-    }
-    if (best) {
-      bubble.style.left = best.x + 'px';
-      bubble.style.top = (best.below ? anchor.bottom : anchor.top) + 'px';
-      bubble.style.width = best.width + 'px';
-      bubble.classList.toggle('below', best.below);
-      bubble.style.setProperty('--preview-height', best.height + 'px');
-      bubble.style.setProperty('--preview-tail', (best.tail - best.x) + 'px');
-      if (!bubble.matches(':popover-open')) bubble.showPopover();
-      // Measure against the full allowance, before reserving the continuation line.
-      clipped.value = content.scrollHeight > best.height - 22;
-    } else if (bubble.matches(':popover-open')) bubble.hidePopover();
-    if (displayed !== !!best) { displayed = !!best; emit('placed', displayed); }
-  }
-  cleanup = watchCanvasGeometry(bubble, workspace, content,
-    props.tutorial ? canvasControls + ', ' + canvasCards : canvasControls, place, '.tutorial-callout-layer').stop;
+const inView = ref(false);
+watchPostEffect(onCleanup => {
+  const content = body.value;
+  if (!content?.firstElementChild) return;
+  const measure = () => { clipped.value = content.scrollHeight > previewSize.height - 22; };
+  const resize = new ResizeObserver(measure);
+  resize.observe(content.firstElementChild);
+  measure();
+  const intersection = new IntersectionObserver(([entry]) => {
+    inView.value = !!entry && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+  }, { threshold: [0, Number.EPSILON] });
+  intersection.observe(content);
+  onCleanup(() => { resize.disconnect(); intersection.disconnect(); });
 });
-onUnmounted(() => { cleanup?.(); emit('placed', false); });
 </script>
 
 <template>
-  <div :id="id" ref="root" popover="manual" class="loop-step-preview nodrag nopan nowheel" :data-preview-for="stepId"
-    :class="{ leaving, clipped }" role="region" :aria-label="translate(language, 'loopStepExplanation')"
+  <div :id="id" class="loop-step-preview nodrag nopan nowheel" :data-preview-for="stepId" :class="{ leaving, clipped }"
+    :style="{ width: previewSize.width + 'px', '--preview-gap': previewSize.gap + 'px', '--preview-height': previewSize.height + 'px' }"
+    role="region" :aria-label="translate(language, 'loopStepExplanation')"
     @pointerdown.stop @mousedown.stop @click.stop @dblclick.stop @wheel.stop>
     <div class="preview-motion">
       <div class="preview-paper">
-        <div ref="body" class="preview-body"><div class="markdown" v-html="html"></div></div>
+        <div ref="body" class="preview-body" :inert="!inView" :tabindex="clipped ? 0 : undefined"><div class="markdown" v-html="html"></div></div>
         <small v-if="clipped">{{ translate(language, 'loopPreviewMore') }}</small>
       </div>
     </div>
@@ -82,18 +40,14 @@ onUnmounted(() => { cleanup?.(); emit('placed', false); });
 
 <style scoped>
 .loop-step-preview {
-  position: fixed; inset: auto; margin: 0; padding: 0; border: 0; overflow: visible;
-  background: transparent; color: var(--text); transform: translateY(-100%); text-align: start;
-  cursor: auto; user-select: text;
+  position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
+  color: var(--text); text-align: start; cursor: auto; user-select: text;
 }
-.preview-motion { position: relative; padding-bottom: 10px; filter: drop-shadow(0 3px 7px color-mix(in srgb, var(--shadow-ink) 15%, transparent)); }
+.preview-motion { position: relative; padding-bottom: var(--preview-gap); filter: drop-shadow(0 3px 7px color-mix(in srgb, var(--shadow-ink) 15%, transparent)); }
 .preview-motion::after {
-  content: ''; position: absolute; bottom: 2px; left: calc(var(--preview-tail) - 8px);
+  content: ''; position: absolute; bottom: 0; left: calc(50% - 8px); pointer-events: none;
   border: 8px solid transparent; border-top-color: var(--paper); border-bottom: 0;
 }
-.loop-step-preview.below { transform: none; }
-.below .preview-motion { padding: 10px 0 0; }
-.below .preview-motion::after { top: 2px; bottom: auto; border: 8px solid transparent; border-top: 0; border-bottom-color: var(--paper); }
 .preview-paper {
   position: relative; overflow: hidden; color: var(--text); background: var(--paper); padding: 11px 15px;
   --corner-size: var(--corner-control); border-radius: calc(var(--corner-size) * var(--corner-radius-scale)); corner-shape: squircle;
@@ -107,8 +61,9 @@ onUnmounted(() => { cleanup?.(); emit('placed', false); });
 .preview-body :deep(.markdown pre) { padding: 8px; }
 .preview-paper small { display: block; padding-top: 4px; color: var(--secondary); font-size: 12px; line-height: 16px; }
 @media (prefers-reduced-motion: no-preference) {
-  .preview-motion { transition: opacity 150ms ease-out, transform 150ms ease-out; }
-  .leaving .preview-motion { opacity: 0; transform: translateY(3px); transition: opacity 100ms ease-in, transform 100ms ease-in; }
-  @starting-style { .loop-step-preview:popover-open .preview-motion { opacity: 0; transform: translateY(3px); } }
+  .loop-step-preview { transition: translate 140ms var(--canvas-ease-out, ease-out); }
+  .preview-motion { transition: opacity 150ms ease-out; }
+  .leaving .preview-motion { opacity: 0; transition: opacity 100ms ease-in; }
+  @starting-style { .preview-motion { opacity: 0; } }
 }
 </style>

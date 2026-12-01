@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchPostEffect } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch, watchPostEffect } from 'vue';
 import { getMarkerId, Handle, MarkerType, Position, VueFlow, useVueFlow } from '@vue-flow/core';
 import type { Edge, Node, NodeDragEvent, ViewportTransform } from '@vue-flow/core';
 import '@vue-flow/core/dist/style.css';
@@ -28,6 +28,7 @@ import LoopReading from './LoopReading.vue';
 import LoopNodeSource from './LoopNodeSource.vue';
 import SelectionFloat from './SelectionFloat.vue';
 import { nodeSourceFrame, watchCanvasGeometry } from './canvas-overlays.js';
+import { canvasBounds, canvasTransform, sourceFits } from './attached-panels.js';
 import { groupBounds, librarySize, maxZoom, minZoom, moveMembers, nodeSize, rearrange, reconcileLayout, renewedPaths, updateGroup } from '../core/canvas-layout.js';
 import type { CanvasGroup, CanvasLayout, Point } from '../core/canvas-layout.js';
 import { relationKey, switchVisibility } from '../core/switch-visibility.js';
@@ -72,18 +73,18 @@ function pointAtCard(event: PointerEvent) {
   if (event.pointerType === 'touch') return;
   hoverNode.value = cardId(event.target);
 }
-function sourceOverlay(target: EventTarget | null) {
-  return target instanceof Element && target.closest('.loop-node-actions, .loop-node-source');
+function readingOverlay(target: EventTarget | null) {
+  return target instanceof Element && target.closest('.loop-node-actions, .loop-node-source, .loop-annotation, .loop-step-preview, .tutorial-card');
 }
 function canvasWheel(event: WheelEvent) {
-  if (!sourceOverlay(event.target)) cancelCamera();
+  if (!readingOverlay(event.target)) cancelCamera();
 }
 function beginPointer(event: PointerEvent) {
   draggedSourceClick = '';
-  if (sourceOverlay(event.target)) return;
+  if (readingOverlay(event.target)) return;
   cancelCamera();
   if (event.pointerType === 'touch') { hoverNode.value = ''; focusNode.value = ''; }
-  if (!(event.target instanceof Element && event.target.closest('.loop-annotation, .loop-step-preview, .tutorial-card, .card-dispenser'))) startSelection(event);
+  if (!(event.target instanceof Element && event.target.closest('.card-dispenser'))) startSelection(event);
 }
 function focusCard(event: FocusEvent) {
   focusNode.value = event.target instanceof Element && event.target.matches(':focus-visible') ? cardId(event.target) : '';
@@ -173,6 +174,12 @@ const mapNodes = computed(() => getNodes.value.map(node => ({
   id: node.id, type: node.type ?? '', selected: !!selected.value && node.data.key === selected.value,
   x: node.position.x, y: node.position.y, width: node.dimensions.width, height: node.dimensions.height,
 })));
+function attachmentAnchor(id: string) {
+  const node = findNode(nodeId(id));
+  if (node?.dimensions.width && node.dimensions.height) return { ...node.position, ...node.dimensions };
+}
+const attachmentTransform = computed(() => ({ transform: canvasTransform(viewport.value) }));
+const visibleAttachmentArea = computed(() => canvasBounds({ x: 0, y: 0, ...paneSize.value }, viewport.value));
 const routes = computed(() => canvasRoutes(
   new Map(getNodes.value.filter(node => node.type !== 'canvasGroup').map(node => [
     node.id, { ...node.position, ...(node.dimensions.width ? node.dimensions : nodeSize) },
@@ -231,6 +238,8 @@ const tutorialFocus = computed(() => {
   const focus = tutorialStep.value?.focus;
   return focus ? ('node' in focus ? focus.node : legendKey(focus.legend)) : '';
 });
+// App retains each keyed graph for the page lifetime, so revisits recover its own focal offsets.
+const tutorialOffsets = shallowReactive(new Map<string, Point>());
 const tutorialPreview = computed(() => copyIndex.value === stepIndex.value ? tutorialCopy.value?.preview ?? '' : '');
 const tutorialSource = computed(() => {
   if (copyIndex.value !== stepIndex.value) return;
@@ -283,7 +292,7 @@ function selectCard(id: string, annotated: boolean, event: MouseEvent) {
   if (!event.detail) nextTick(() => nodeSourceAction.value?.focus({ preventScroll: true }));
 }
 async function readAnnotation(id: string, source: boolean) {
-  if (source && desktopSource.value) {
+  if (source && (openSources.value.has(id) || sourceFits(sourceArea.value))) {
     openNodeSource(id, document.activeElement);
     return;
   }
@@ -374,17 +383,24 @@ function revealStep(id: string) {
   }
 }
 const visibleKeys = computed(() => new Set([...nodes.value.map(node => node.key), ...visibleLegends.value.map(legend => legendKey(legend.id))]));
-const desktopSource = ref(false);
+const sourceFrame = shallowRef<CardBounds>();
+const desktopSource = computed(() => !!sourceFrame.value);
+const sourceArea = computed(() => sourceFrame.value && canvasBounds(sourceFrame.value, viewport.value));
+const tutorialArea = computed(() => canvasBounds({
+  x: 16, y: 16, width: annotationPaneWidth.value - 32, height: paneSize.value.height - 32 - tutorialClearance.value,
+}, viewport.value));
 watchPostEffect(cleanup => {
   const area = graphArea.value;
   const workspace = area?.closest('.canvas-workspace');
   const clearance = tutorialStep.value ? tutorialClearance.value : 0;
   if (!loopRoute || !props.active || !area || !workspace || paneSize.value.width <= 760) {
-    desktopSource.value = false;
+    sourceFrame.value = undefined;
     return;
   }
-  const geometry = watchCanvasGeometry(area, workspace, area, '.canvas-dock, .canvas-inspector',
-    () => { desktopSource.value = !!nodeSourceFrame(area, clearance); });
+  const geometry = watchCanvasGeometry(area, workspace, area, '.canvas-dock, .canvas-inspector', () => {
+    const space = nodeSourceFrame(area, clearance);
+    sourceFrame.value = space && { x: space.left, y: space.top, width: space.right - space.left, height: space.bottom - space.top };
+  });
   cleanup(geometry.stop);
 });
 const nodeSources = computed(() => new Map(loop.value?.sources
@@ -434,7 +450,8 @@ function closeNodeSource(id: string, restoreFocus = true) {
 }
 function toggleNodeSource(id: string) {
   if (openSources.value.has(id)) closeNodeSource(id, false);
-  else openNodeSource(id, nodeSourceAction.value ?? null, false);
+  else if (sourceFits(sourceArea.value)) openNodeSource(id, nodeSourceAction.value ?? null, false);
+  else void readAnnotation(id, true);
 }
 watch([selected, visibleKeys, idle, desktopSource, () => props.toolsCovered, cardsBusy], ([id, shown, still, desktop, covered, busy]) => {
   if (!desktop || !still || covered || busy || sourceActions.value?.id !== id || !shown.has(id)) hideSourceActions();
@@ -446,10 +463,9 @@ const { owner: previewStep, leaving: previewLeaving, ...preview } = useStepPrevi
   () => tutorialPreview.value,
   () => idle.value,
 );
-const placedStep = ref('');
 const previewEdge = computed(() => {
   const steps = example.value?.steps;
-  const id = placedStep.value;
+  const id = previewStep.value;
   if (!steps || !id || id !== previewStep.value || steps[0] === id) return '';
   const from = new Set(steps.flatMap((step, i) => step === id && i > 0 ? [steps[i - 1]!] : []));
   return from.size === 1 ? edgeId([...from][0]!, id) : '';
@@ -787,34 +803,37 @@ async function load(mode: 'normal' | 'refresh' | 'discard' = 'normal') {
   if (dirty.value) void save();
 }
 
-const anchor = computed(() => mapNodes.value.find(n => n.id === nodeId(tutorialFocus.value)));
+const anchor = computed(() => attachmentAnchor(tutorialFocus.value));
+const framingFocus = ref(false);
 let navigationGeneration = 0, cameraFrame = 0, moveGeneration = 0, dragDuringTutorial = false;
 function cancelCamera() {
   cancelAnimationFrame(cameraFrame);
   cameraFrame = 0;
+  framingFocus.value = false;
 }
-function frameStep(sameFocus: boolean) {
-  const node = anchor.value;
-  if (!node) return;
+function frameStep() {
+  const node = findNode(nodeId(tutorialFocus.value));
+  if (!node) { cancelCamera(); return; }
   const width = annotationPaneWidth.value, height = paneSize.value.height;
   const from = { ...viewport.value };
   const zoom = Math.min(1.2, Math.max(0.82, from.zoom));
-  const x = node.x + (node.width || nodeSize.width) / 2;
-  const y = node.y + (node.height || nodeSize.height) / 2;
-  const currentX = x * from.zoom + from.x, currentY = y * from.zoom + from.y;
-  if (sameFocus && zoom === from.zoom && currentX > 165 && currentX < width - 165 &&
-      currentY > 190 && currentY < height - 100) return;
+  const x = node.position.x + (node.dimensions.width || nodeSize.width) / 2;
+  const y = node.position.y + (node.dimensions.height || nodeSize.height) / 2;
   const adjacent = tutorialStep.value?.highlight.flatMap(e => [e.from, e.to])
     .map(id => layout.value?.positions[id]).filter((p): p is Point => !!p) ?? [];
   // Keep a nearby highlighted branch in view without zooming out to a distant endpoint.
-  const offset = adjacent.reduce((sum, p) => sum + Math.max(-width / 5, Math.min(width / 5, (p.x - node.x) * zoom)), 0);
+  const offset = adjacent.reduce((sum, p) => sum + Math.max(-width / 5, Math.min(width / 5, (p.x - node.position.x) * zoom)), 0);
   const to = { x: width / 2 - x * zoom - offset / (1 + adjacent.length), y: height * 0.56 - y * zoom, zoom };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { void setViewport(to); return; }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    void setViewport(to).finally(cancelCamera);
+    return;
+  }
   const start = performance.now();
   function tick(now: number) {
     const progress = Math.min(1, (now - start) / 300), t = 1 - (1 - progress) ** 3;
     void setViewport({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, zoom: from.zoom + (zoom - from.zoom) * t });
-    cameraFrame = progress < 1 ? requestAnimationFrame(tick) : 0;
+    if (progress < 1) cameraFrame = requestAnimationFrame(tick);
+    else cancelCamera();
   }
   cameraFrame = requestAnimationFrame(tick);
 }
@@ -855,7 +874,10 @@ function goToStep(index: number) {
     copyBeat = window.setTimeout(() => { copyIndex.value = index; }, 480);
   } else copyIndex.value = index;
   render();
-  cameraFrame = requestAnimationFrame(() => frameStep(previousFocus === tutorialFocus.value));
+  if (previousFocus !== tutorialFocus.value) {
+    framingFocus.value = true;
+    cameraFrame = requestAnimationFrame(frameStep);
+  }
 }
 function advanceStep() {
   if (!tutorialStep.value || !lesson.value) return;
@@ -1458,7 +1480,8 @@ onUnmounted(() => {
         </div>
         <DependencyDots ref="dots" :active="active && hasNodes" :quiet="!idle || !!box"
           :viewport="viewport" :groups="dotGroups" />
-        <svg v-if="sourceElements.length" ref="sourceLineBack" class="source-line-layer" aria-hidden="true"></svg>
+        <svg v-if="sourceElements.length" ref="sourceLineBack" class="source-line-layer attachment-plane"
+          :style="attachmentTransform" aria-hidden="true"></svg>
         <VueFlow v-if="reading" v-show="hasNodes" :id="flowId" :min-zoom="minZoom" :max-zoom="maxZoom" :nodes-connectable="false" :nodes-draggable="editable"
           :pan-activation-key-code="fixedTool === 'select' && editable ? 'Control' : null"
           :elements-selectable="false" :delete-key-code="null" :selection-key-code="null" :multi-selection-key-code="null"
@@ -1475,7 +1498,7 @@ onUnmounted(() => {
               :aria-pressed="selected === data.key" :data-box-selected="picked.has(data.key) || undefined" @click="selectDetail(data.key)" />
             <button v-else type="button" class="file-node loop-node" :class="{ 'switch-pulse': pulse.has(nodeId(data.key)), 'tutorial-emerge': emergingNodes.has(data.key),
               'trade-eligible': cardTable?.matches.has(data.key) || cardTable?.guideNode === data.key, 'trade-hover': cardTable?.hovered === data.key }" :data-step="data.key" v-bind="memberAttributes(data.key)" :aria-pressed="selected === data.key"
-              :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="placedStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation, $event)">
+              :data-box-selected="picked.has(data.key) || undefined" :aria-describedby="previewStep === data.key ? flowId + '-step-preview' : undefined" @click="selectCard(data.key, !!data.step.annotation, $event)">
               <small class="loop-node-number">{{ String(data.order + 1).padStart(2, '0') }}<template v-if="data.entry"> · {{ t('loopEntry') }}</template></small>
               <span>{{ data.label }}</span>
             </button>
@@ -1486,8 +1509,7 @@ onUnmounted(() => {
               <span>{{ t(cardTable?.issued.has(data.key) ? 'cardsDealAgain' : 'cardsDispense') }}</span>
             </button>
             <LoopStepPreview v-if="loopId && previewStep === data.key" :id="flowId + '-step-preview'" :step-id="data.key"
-              :explanation="data.step.explanation" :language="language" :leaving="previewLeaving" :tutorial="!!tutorialStep"
-              @placed="shown => { if (shown) placedStep = data.key; else if (placedStep === data.key) placedStep = '' }" />
+              :explanation="data.step.explanation" :language="language" :leaving="previewLeaving" />
             <LoopAnnotation v-if="loopId && data.step.annotation" :step="data.step" :language="language"
               :open="noteOpen(data.key)" :raised="raisedNote === data.key"
               @bounds="noteBounds(nodeId(data.key), $event)" @toggle="setNote(data.key, $event)" @read="readAnnotation(data.key, $event)" />
@@ -1538,7 +1560,8 @@ onUnmounted(() => {
             :lit="litNode === edge.source || litNode === edge.target" :active="selectedEdgeId === edge.id"
             @keydown.esc.stop="selectedEdge && closeEdge()" @keyboard-focus="focusedEdgeId = $event ? edge.id : ''" @inspect="selectEdge(edge.id)" /></template>
         </VueFlow>
-        <svg v-if="sourceElements.length" ref="sourceLineFront" class="source-line-layer on-top" aria-hidden="true"></svg>
+        <svg v-if="sourceElements.length" ref="sourceLineFront" class="source-line-layer on-top attachment-plane"
+          :style="attachmentTransform" aria-hidden="true"></svg>
         <SelectionFloat v-if="sourceActions" :anchor="sourceActions.anchor" top-layer class="loop-node-actions"
           role="group" :aria-label="t('loopNodeActions')" @pointerdown.stop @mousedown.stop @click.stop @dblclick.stop @wheel.stop
           @keydown.esc.stop.prevent="hideSourceActions(true)">
@@ -1551,17 +1574,21 @@ onUnmounted(() => {
             <span class="selection-label" aria-hidden="true">{{ t('loopCompareSource') }}</span>
           </button>
         </SelectionFloat>
-        <div v-if="loop && sourceElements.length" class="node-source-layer" :inert="toolsCovered || cardsBusy">
+        <div v-if="loop && sourceElements.length" class="node-source-layer attachment-plane"
+          :style="attachmentTransform" :inert="toolsCovered || cardsBusy">
           <LoopNodeSource v-for="{ step, source } in sourceElements" :key="step.id"
             :ref="panel => { if (panel) sourcePanels.set(step.id, panel as InstanceType<typeof LoopNodeSource>); else sourcePanels.delete(step.id) }"
             :id="nodeSourceId(step.id)" :step="step" :source="source" :commit="loop.loop.source_commit" :language="language"
-            :zoom="viewport.zoom" :clearance="tutorialStep ? tutorialClearance : 0" :raised="frontSource === step.id"
+            :anchor="attachmentAnchor(step.id)" :note="noteOffsets.get(nodeId(step.id))" :area="sourceArea"
+            :visible-area="visibleAttachmentArea" :zoom="viewport.zoom" :raised="frontSource === step.id"
             :leader-back="sourceLineBack" :leader-front="sourceLineFront"
             :highlighted="litNode === nodeId(step.id) || (selected === step.id && !selectedEdgeId)"
             @close="closeNodeSource(step.id)" @raise="frontSource = step.id" />
         </div>
         <LoopTutorialCard v-if="tutorialStep && tutorialCopy && graphArea && !toolsCovered" :key="tutorialFocus"
-          :step="tutorialCopy" :number="copyIndex + 1" :area="graphArea" :dragging="dragging" :language="language"
+          :style="attachmentTransform" :step="tutorialCopy" :number="copyIndex + 1" :anchor="anchor" :area="tutorialArea"
+          :visible-area="visibleAttachmentArea" :zoom="viewport.zoom" :framing="framingFocus" :language="language"
+          :offset="tutorialOffsets.get(tutorialFocus)" @update:offset="point => { if (point) tutorialOffsets.set(tutorialFocus, point) }"
           :source="tutorialSource" @source="readAnnotation($event, true)" />
         <SwitchDirections v-if="switches.length" v-show="active" :source="disclosure?.id"
           :targets="disclosedPoints" :viewport="viewport" :width="annotationPaneWidth" :height="paneSize.height"

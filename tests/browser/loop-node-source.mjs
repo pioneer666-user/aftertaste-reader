@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { build, repository } from '../fixtures/dependency-canvas.mjs';
@@ -244,7 +244,12 @@ try {
         const point = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value).matrixTransform(circle.getScreenCTM());
         return { x: point.x, y: point.y };
       }));
-      return { id, box, node, points, scroll: await scroll(id).evaluate(el => el.scrollTop),
+      const glyph = await panel(id).locator('.line-number').first().evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().height;
+      });
+      return { id, box, node, points, glyph, scroll: await scroll(id).evaluate(el => el.scrollTop),
         offset: { x: (box.x - node.x - node.width / 2) / matrix.zoom, y: (box.y - node.y - node.height) / matrix.zoom } };
     }));
     return { ...matrix, panels };
@@ -267,8 +272,9 @@ try {
       const previous = original.panels[i];
       near(current.offset.x, previous.offset.x, current.id + ' horizontal canvas offset');
       near(current.offset.y, previous.offset.y, current.id + ' vertical canvas offset');
-      near(current.box.width, previous.box.width, current.id + ' window width');
-      near(current.box.height, previous.box.height, current.id + ' window height');
+      near(current.box.width / state.zoom, previous.box.width / original.zoom, current.id + ' window width in canvas units');
+      near(current.box.height / state.zoom, previous.box.height / original.zoom, current.id + ' window height in canvas units');
+      near(current.glyph / state.zoom, previous.glyph / original.zoom, current.id + ' line number text in canvas units');
       assert.equal(current.scroll, previous.scroll, current.id + ' scroll progress');
     }
     verifyLeaders(state);
@@ -353,8 +359,24 @@ try {
   const zoomed = await readPlacement();
   assert.ok(zoomed.zoom > before.zoom);
   verifyPosition(zoomed, before);
-  await movePanel(lexer.id, zoomed.panels[0].box.x - 45, zoomed.panels[0].box.y + 25);
+  for (const [i, { box, node, glyph }] of zoomed.panels.entries()) {
+    const previous = before.panels[i];
+    const scale = zoomed.zoom / before.zoom;
+    assert.ok(box.width > previous.box.width + 5 && box.height > previous.box.height + 5);
+    near(box.width, previous.box.width * scale, 'window screen width while zoomed');
+    near(box.height, previous.box.height * scale, 'window screen height while zoomed');
+    near(node.width, previous.node.width * scale, 'owner screen width while zoomed');
+    near(glyph, previous.glyph * scale, 'line number screen size while zoomed');
+  }
+  const lexerBox = zoomed.panels[0].box;
+  await movePanel(lexer.id, Math.min(lexerBox.x - 45, area.x + area.width - lexerBox.width - 24),
+    Math.min(lexerBox.y + 25, area.y + area.height - lexerBox.height - 100));
+  const resizeAtZoom = await panel(lexer.id).locator('.node-source-resize').boundingBox();
+  await drag({ x: resizeAtZoom.x + resizeAtZoom.width / 2, y: resizeAtZoom.y + resizeAtZoom.height / 2 }, -36, -24);
   const reparked = await readPlacement();
+  near(reparked.panels[0].box.width, zoomed.panels[0].box.width - 36, 'resize tracks screen movement at non-1x');
+  near(reparked.panels[0].box.height, zoomed.panels[0].box.height - 24, 'resize tracks screen movement at non-1x');
+  assert.equal(writes.length, 5, 'Repositioning and resizing source do not write layout');
   await saveLayout(() => zoomOut.click());
   const zoomedOut = await readPlacement();
   verifyPosition(zoomedOut, reparked);
@@ -387,6 +409,22 @@ try {
   assert.match(await sidebarSource.locator('.source-line').nth(496 - expected[1].start).innerText(), /496.*\.length/u);
   assert.equal(writes.length, savedLayouts);
   report.checks.push('960 × 275 的短分屏由附注进入右栏，固定源码仍可读');
+
+  const layoutFile = path.join(project, 'docs/aftertaste/loops/marked-gfm-table-width/layout.json');
+  const state = JSON.parse(await readFile(layoutFile, 'utf8'));
+  const position = state.layout.positions['column-check'];
+  state.layout.viewport = { x: 150 - position.x * 2, y: 120 - position.y * 2, zoom: 2 };
+  await writeFile(layoutFile, JSON.stringify(state));
+  await page.setViewportSize({ width: 800, height: 770 });
+  await page.goto('about:blank');
+  await openReader(page, url);
+  if (await side.getAttribute('aria-expanded') === 'true') await side.click();
+  await card('column-check').press('Enter');
+  await action.click();
+  await sidebarSource.waitFor();
+  assert.equal(await panel('column-check').count(), 0);
+  assert.equal(writes.length, savedLayouts);
+  report.checks.push('2 倍窄画布的默认源码窗放不下时通过阅读栏读原行段');
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

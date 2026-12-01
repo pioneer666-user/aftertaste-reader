@@ -1,10 +1,3 @@
-export const canvasControls = '.canvas-rail, .canvas-dock, .loop-canvas-heading > *, .loop-relations, .loop-reader-toggle, ' +
-  '.canvas-group-float, .loop-group-menu, .loop-annotation.expanded, .canvas-workspace:not(.reader-stowed) .canvas-inspector, ' +
-  '.canvas-tools[open] .canvas-tools-menu, .example-panel:popover-open, .switch-directions button, .loop-source-panel, .loop-node-actions, ' +
-  '.cards-rope, .card-token, .card-dispenser, .card-dialog, .tutorial-bottom, .tutorial-trade-status';
-
-export const canvasCards = 'button[data-step], button[data-legend], .loop-group-bar';
-
 export function nodeSourceFrame(area: Element, tutorialClearance: number) {
   const workspace = area.closest('.canvas-workspace');
   if (!workspace) return;
@@ -19,13 +12,12 @@ export function nodeSourceFrame(area: Element, tutorialClearance: number) {
   if (right - left >= 192 && bottom - top >= 120) return { frame, left, top, right, bottom };
 }
 
-export function watchCanvasGeometry(root: Element, workspace: Element, content: Element, selector: string,
-  place: (elements: Element[]) => void, ignore = '') {
+export function watchCanvasGeometry(root: Element, workspace: Element, content: Element, selector: string, place: () => void) {
   let frame = 0;
   let observed = new Set<Element>();
   const resize = new ResizeObserver(schedule);
   const mutations = new MutationObserver(entries => {
-    if (entries.some(({ target }) => !root.contains(target) && !(ignore && target instanceof Element && target.closest(ignore)))) schedule();
+    if (entries.some(({ target }) => !root.contains(target))) schedule();
   });
   function measure() {
     frame = 0;
@@ -34,7 +26,7 @@ export function watchCanvasGeometry(root: Element, workspace: Element, content: 
     for (const element of current) if (!observed.has(element)) resize.observe(element);
     for (const element of observed) if (!current.has(element)) resize.unobserve(element);
     observed = current;
-    place(elements);
+    place();
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(measure); }
   mutations.observe(workspace, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'open', 'hidden'] });
@@ -43,7 +35,6 @@ export function watchCanvasGeometry(root: Element, workspace: Element, content: 
   window.addEventListener('resize', schedule);
   measure();
   return {
-    schedule,
     stop() {
       cancelAnimationFrame(frame);
       resize.disconnect();
