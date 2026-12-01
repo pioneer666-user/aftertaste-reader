@@ -55,7 +55,7 @@ onMounted(() => {
         x = node.x + currentOffset.x * props.zoom;
         y = node.y + currentOffset.y * props.zoom;
       } else {
-        const note = card.parentElement?.querySelector('.loop-annotation:not(.above)')?.getBoundingClientRect();
+        const note = card.parentElement?.querySelector('.loop-annotation')?.getBoundingClientRect();
         const below = Math.max(node.y, (note?.bottom ?? bounds.bottom) - frame.top) + 14;
         const above = bounds.top - frame.top - height - 14;
         x = clamp(node.x - 36, left, right - width);
