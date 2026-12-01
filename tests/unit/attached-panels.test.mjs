@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
 import { moveMembers, nodeSize } from '../../dist/core/canvas-layout.js';
-import {
+
+// Vite owns dist/web, so load the component's TypeScript without opening a socket.
+const vite = await createServer({
+  root: fileURLToPath(new URL('../../', import.meta.url)),
+  configFile: false,
+  server: { middlewareMode: true, watch: null, ws: false },
+});
+const {
   attachedBounds, attachedLeader, canvasBounds, canvasDrag, canvasTransform, overlapsCanvas,
   placeSource, placeTutorial, previewSize, resizeSource, sourceSize, tutorialWidth,
-} from '../../dist/web/attached-panels.js';
+} = await vite.ssrLoadModule('/src/web/attached-panels.ts').finally(() => vite.close());
 
 const node = { x: 350, y: 410, ...nodeSize };
 const area = { x: 0, y: 0, width: 1440, height: 900 };
