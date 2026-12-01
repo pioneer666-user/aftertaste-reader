@@ -143,7 +143,22 @@ try {
   await drag(graph.locator('.group-handle').first()); await attached('paths');
   assert.notEqual(await leader.getAttribute('d'), beforeGroup);
   await graph.locator('[data-source-for="paths"]').getByRole('button', { name: '关闭源码' }).click();
+  const noteMetrics = async id => {
+    const node = await card(id).boundingBox(), paper = await note(id).locator('.annotation-paper').boundingBox();
+    const textHeight = await note(id).locator('.annotation-preview strong').first().evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().height;
+    });
+    return { node, paper, textHeight };
+  };
+  const beforeZoom = await noteMetrics('paths');
   await saved(() => graph.locator('.canvas-zoom button').last().click()); await attached('paths');
+  const zoomed = await noteMetrics('paths'), factor = zoomed.node.width / beforeZoom.node.width;
+  assert.ok(factor > 1.1);
+  for (const [actual, original] of [[zoomed.paper.width, beforeZoom.paper.width], [zoomed.paper.height, beforeZoom.paper.height],
+    [zoomed.paper.y - zoomed.node.y - zoomed.node.height, beforeZoom.paper.y - beforeZoom.node.y - beforeZoom.node.height],
+    [zoomed.textHeight, beforeZoom.textHeight]]) assert.ok(Math.abs(actual - original * factor) < 2);
   await graph.getByRole('button', { name: '重新布局', exact: true }).click();
   await saved(() => graph.getByRole('dialog').getByRole('button', { name: '重新布局' }).click());
   const rearranged = JSON.parse(await readFile(denseFile)).layout;

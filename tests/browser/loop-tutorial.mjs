@@ -35,10 +35,26 @@ try {
   const start = () => button('开始教程').click();
   const exit = () => button('退出教程').click();
   const zoom = () => button('放大画布').click();
-  const preview = graph.locator('.loop-step-preview:popover-open');
+  const preview = graph.locator('.loop-step-preview');
   const card = id => graph.locator('[data-step="' + id + '"]');
   const shown = id => preview.and(graph.locator('[data-preview-for="' + id + '"]')).waitFor();
   const noPreview = () => preview.waitFor({ state: 'hidden' });
+  const callout = graph.locator('.tutorial-card');
+  const offset = id => graph.evaluate((el, id) => {
+    const viewport = el.querySelector('.vue-flow__transformationpane');
+    const zoom = new DOMMatrixReadOnly(getComputedStyle(viewport).transform).a;
+    const node = el.querySelector('[data-step="' + id + '"]').getBoundingClientRect();
+    const box = el.querySelector('.tutorial-card').getBoundingClientRect();
+    return { x: (box.x - node.x) / zoom, y: (box.y - node.y) / zoom, zoom, width: box.width };
+  }, id);
+  const dragTitle = async (dx, dy) => {
+    const title = await callout.locator('h2').boundingBox();
+    const x = title.x + title.width / 2, y = title.y + title.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 10 }); await page.mouse.up();
+  };
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 3, actual + ' vs ' + expected);
+  const sameOffset = (a, b) => { near(a.x, b.x); near(a.y, b.y); };
   let delay = '', held;
   await page.route('**/api/loops/*/layout', async route => {
     const body = route.request().postDataJSON();
@@ -82,9 +98,20 @@ try {
   const prediction = await snap(), predictionViewport = await view();
   assert.equal(prediction.count.trim(), '02 / 06');
   assert.ok(!prediction.nodes.includes('reject') && !prediction.nodes.includes('reserve'));
+  const startOffset = await offset('decision');
+  const tutorialLine = graph.locator('.tutorial-leader path');
+  const beforeDrag = await tutorialLine.getAttribute('d');
+  await dragTitle(-450, 30);
+  const parked = await offset('decision');
+  near(parked.x, startOffset.x - 450 / startOffset.zoom);
+  near(parked.y, startOffset.y + 30 / startOffset.zoom);
+  assert.notEqual(await tutorialLine.getAttribute('d'), beforeDrag);
+  assert.equal(await view(), predictionViewport);
+  assert.equal(requests.length, 1);
   await next();
   await settle();
   assert.equal(await view(), predictionViewport);
+  sameOffset(await offset('decision'), parked);
   await next();
   await graph.locator('[data-tutorial-step="reject"]').waitFor();
   await shown('reject');
@@ -106,6 +133,8 @@ try {
   await graph.locator('[data-token="rejected-receipt"]').waitFor();
   await next();
   await graph.locator('[data-tutorial-step="compare"]').waitFor();
+  await settle();
+  sameOffset(await offset('decision'), parked);
   await next();
   await settle();
   await shown('decision');
@@ -141,6 +170,30 @@ try {
   await source.waitFor();
   assert.equal(await source.getAttribute('data-source-for'), 'decision');
   assert.match(await source.locator('.loop-source-header').innerText(), /stock\.mjs/u);
+  const reserveOffset = await offset('reserve');
+  assert.ok(await reserveCallout.evaluate(el => {
+    const layer = el.closest('.tutorial-callout-layer');
+    const area = el.closest('.graph-area');
+    const above = target => Number(getComputedStyle(layer).zIndex) > Number(getComputedStyle(target).zIndex);
+    return above(area.querySelector('.node-source-layer')) && above(area.querySelector('.vue-flow'));
+  }));
+  const { x: wheelX, y: wheelY } = await graph.locator('.vue-flow__pane').evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    for (let y = rect.top + 100; y < rect.bottom - 150; y += 40) {
+      for (let x = rect.left + 140; x < rect.right - 100; x += 60) {
+        if (document.elementFromPoint(x, y) === el) return { x, y };
+      }
+    }
+    throw new Error('No empty canvas for wheel zoom');
+  });
+  await page.mouse.move(wheelX, wheelY); await page.mouse.wheel(0, 500);
+  await settle();
+  const half = await offset('reserve');
+  assert.ok(half.zoom <= reserveOffset.zoom * 0.55);
+  near(half.width, reserveOffset.width * half.zoom / reserveOffset.zoom);
+  sameOffset(half, reserveOffset);
+  assert.equal(await button('上一步').isEnabled(), true);
+  assert.equal(requests.length, 1);
   for (let i = 0; i < 4; i++) await back();
   await settle();
   assert.deepEqual(await snap(), prediction);

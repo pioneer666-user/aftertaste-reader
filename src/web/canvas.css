@@ -434,6 +434,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .graph-area .vue-flow__node .file-node { transition: translate 140ms var(--canvas-ease-out, ease-out); }
   .graph-area .vue-flow__node:not(.dragging, .vue-flow__node-dragging) .file-node:hover { translate: 0 -2px; }
+  .graph-area .vue-flow__node:not(.dragging, .vue-flow__node-dragging) .loop-node:hover ~ .loop-step-preview { translate: 0 -2px; }
 }
 .graph-area .vue-flow__node:is(.dragging, .vue-flow__node-dragging) .file-node { translate: 0 0; transition: none; }
 .loop-node { justify-content: center; gap: 4px; padding: 11px 14px 12px; background: var(--paper); border-radius: 12px; }
@@ -457,8 +458,9 @@
   border: 1px solid var(--divider); border-radius: 12px; background: var(--paper); color: var(--text);
   box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 17%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-ink) 8%, transparent); font-size: 13px;
 }
-.node-source-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-.source-line-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.attachment-plane { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
+.node-source-layer { z-index: 3; }
+.source-line-layer { width: 100%; height: 100%; overflow: visible; }
 .source-line-layer.on-top { z-index: 2; }
 .loop-source-floating { position: fixed; inset-inline-end: auto; max-width: calc(100vw - 16px); }
 .loop-source-inline { position: static; width: 100%; max-height: 60dvh; margin: 0 0 16px; box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow-ink) 8%, transparent); }
@@ -717,6 +719,7 @@
 
 /* Let an explicitly opened note sit above neighboring hand-placed cards. */
 .loop-canvas .vue-flow__node:has(.loop-annotation.raised) { z-index: 2 !important; }
+.loop-canvas .vue-flow__node:has(.loop-step-preview) { z-index: 3 !important; }
 
 .switch-question {
   display: block; width: max-content; max-width: 320px;

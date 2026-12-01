@@ -27,8 +27,8 @@ try {
   page.on('request', r => { if (r.method() === 'PUT') writes.push(r.url()); });
   const graph = page.locator('.loop-canvas:visible');
   const card = id => graph.locator('[data-step="' + id + '"]');
-  const preview = graph.locator('.loop-step-preview:popover-open');
-  const shown = id => graph.locator('.loop-step-preview:popover-open[data-preview-for="' + id + '"]').waitFor();
+  const preview = graph.locator('.loop-step-preview');
+  const shown = id => graph.locator('.loop-step-preview[data-preview-for="' + id + '"]').waitFor();
   const gone = () => preview.waitFor({ state: 'hidden' });
   const open = async (id, step = 'check') => {
     await page.goto('about:blank');
@@ -84,13 +84,20 @@ try {
   const paper = preview.locator('.preview-paper');
   const b = await rect(paper), c = await rect(card('build'));
   assert.ok(b.bottom <= c.top && c.top - b.bottom < 16);
+  const centered = async id => {
+    const bubble = await rect(preview), owner = await rect(card(id));
+    assert.ok(Math.abs((bubble.left + bubble.right) / 2 - (owner.left + owner.right) / 2) < 1);
+    assert.ok(Math.abs(bubble.bottom - owner.top) < 3);
+    return { bubble, owner };
+  };
+  await centered('build');
   assert.equal(await paper.evaluate(el => getComputedStyle(el, '::before').width), '3px');
   const mode = await paper.evaluate(el => CSS.supports('corner-shape', 'squircle') ? getComputedStyle(el).cornerShape : el.hasAttribute('data-reader-corner') && 'fallback');
   assert.ok(mode, 'native or painted continuous corner');
   assert.equal(await graph.locator('.preview-trace').count(), 1);
   await page.screenshot({ path: path.join(run, 'build.png') });
   // Cross the narrow gap slowly, including a pause inside the tail.
-  const tip = await preview.evaluate(el => el.getBoundingClientRect().left + parseFloat(el.style.getPropertyValue('--preview-tail')));
+  const tip = (c.left + c.right) / 2;
   await page.mouse.move(tip, c.top + 3); await page.mouse.move(tip, c.top - 4);
   await page.waitForTimeout(220); await shown('build');
   await page.mouse.move(tip, b.top + 20, { steps: 12 }); await preview.locator('strong').dblclick();
@@ -150,32 +157,40 @@ try {
     await page.mouse.move(x, y); await page.mouse.down();
     await page.mouse.move(x + 36, y + 24, { steps: 6 }); await gone(); await page.mouse.up();
   });
+  await point('reject');
+  const beforeZoom = await centered('reject');
   await saved(() => graph.locator('.canvas-zoom button').last().click());
+  await empty(); await point('reject');
+  const afterZoom = await centered('reject');
+  const factor = afterZoom.owner.width / beforeZoom.owner.width;
+  assert.ok(factor > 1.1);
+  assert.ok(Math.abs(afterZoom.bubble.width - beforeZoom.bubble.width * factor) < 1);
+  assert.ok(Math.abs(afterZoom.bubble.height - beforeZoom.bubble.height * factor) < 1);
   // Set edge cases only in this independent copy, then read them through the normal route.
   const state = JSON.parse(original), view = state.layout.viewport;
   const area = await rect(graph.locator('.graph-area')), inspector = await rect(graph.locator('.canvas-inspector'));
   state.layout.positions.build = { x: (inspector.left - area.left - view.x - 75) / view.zoom, y: 180 };
   state.layout.positions.check = { x: 355, y: (area.height - 112 - view.y) / view.zoom };
   await writeJSON(layout, state); await open(previewId, 'build'); await card('build').hover({ position: { x: 20, y: 30 } }); await shown('build');
-  assert.ok((await rect(preview.locator('.preview-paper'))).right <= (await rect(graph.locator('.canvas-inspector'))).left);
-  const rightTail = await preview.evaluate(el => el.getBoundingClientRect().left + parseFloat(el.style.getPropertyValue('--preview-tail')));
-  const edgeCard = await rect(card('build')); assert.ok(rightTail >= edgeCard.left && rightTail <= edgeCard.right);
+  const edge = await centered('build');
+  assert.ok(edge.bubble.right > (await rect(graph.locator('.canvas-inspector'))).left);
+  assert.ok(Math.abs(edge.bubble.width / edge.owner.width - beforeZoom.bubble.width / beforeZoom.owner.width) < 0.01);
   await page.screenshot({ path: path.join(run, 'right-edge.png') });
   await card('check').click(); await note.locator('.annotation-paper').waitFor();
-  assert.ok(await note.evaluate(el => el.classList.contains('above')));
-  await card('check').hover(); await page.waitForTimeout(400);
-  if (await preview.isVisible()) {
-    const p = await rect(preview.locator('.preview-paper')), n = await rect(note);
-    assert.ok(p.right <= n.left || p.left >= n.right || p.bottom <= n.top || p.top >= n.bottom);
-  }
+  assert.ok((await rect(note)).top >= (await rect(card('check'))).bottom - 2);
+  await point('check');
+  await centered('check');
   state.layout.positions.build = { x: 370, y: -34 };
-  await writeJSON(layout, state); await open(previewId, 'build'); await point('build', false);
-  await page.waitForTimeout(400); assert.equal(await preview.count(), 0);
+  await writeJSON(layout, state); await open(previewId, 'build');
+  await card('build').press('Tab');
+  await card('build').focus(); await shown('build');
+  const cropped = await centered('build');
+  assert.ok(cropped.bubble.top < (await rect(graph.locator('.graph-area'))).top);
   await card('build').press('Enter'); await graph.locator('[data-reading-step=build]').waitFor();
   await page.getByRole('button', { name: '文件依赖图', exact: true }).click();
   const dep = page.locator('.dependency-canvas:visible');
   await dep.locator('[data-file="src/rules.mjs"]').hover(); await page.waitForTimeout(400);
-  assert.equal(await page.locator('.loop-step-preview:popover-open').count(), 0);
+  assert.equal(await page.locator('.loop-step-preview').count(), 0);
   assert.ok(await dep.locator('.edge-lit').count() > 0);
   assert.deepEqual(errors, []);
   console.log('Order previews, pointer, keyboard, edges, notes, source and layout checks passed.');
