@@ -5,7 +5,7 @@ import type { CardBounds } from '../core/canvas-routing.js';
 import type { TutorialStep } from '../core/loop-tutorial.js';
 import { renderMarkdown } from './markdown.js';
 import { translate, type Language } from './i18n.js';
-import { attachedBounds, attachedLeader, canvasDrag, overlapsCanvas, placeTutorial, tutorialWidth } from './attached-panels.js';
+import { attachedBounds, attachedLeader, canvasDrag, overlapsCanvas, placeTutorial, tutorialFadeX, tutorialWidth } from './attached-panels.js';
 
 const props = defineProps<{
   step: TutorialStep; number: number; language: Language; anchor: CardBounds | undefined;
@@ -39,7 +39,7 @@ watchPostEffect(onCleanup => {
 });
 watchPostEffect(() => {
   if (!offset.value && !props.framing && props.anchor && size.value.height && props.area.width > 0 && props.area.height > 0) {
-    offset.value = placeTutorial(props.area, props.anchor, size.value);
+    offset.value = placeTutorial(props.area, props.anchor, size.value, 'node' in props.step.focus);
   }
 });
 watchPostEffect(onCleanup => {
@@ -77,7 +77,7 @@ function endDrag(event: PointerEvent) {
       <circle :cx="leader.start.x" :cy="leader.start.y" r="2.5" />
     </svg>
     <article ref="card" class="tutorial-card" :class="{ placed: box }" :data-tutorial-step="step.id" :aria-label="step.title"
-      :style="{ width: tutorialWidth + 'px', left: box && box.x + 'px', top: box && box.y + 'px' }"
+      :style="{ width: tutorialWidth + 'px', left: box && box.x + 'px', top: box && box.y + 'px', '--tutorial-fade-x': tutorialFadeX + 'px' }"
       :inert="offscreen && !gesture" @pointerdown.stop @mousedown.stop @click.stop @dblclick.stop @wheel.stop
       @pointermove.stop="moveDrag" @pointerup.stop="endDrag" @pointercancel.stop="endDrag" @lostpointercapture.stop="endDrag">
       <div class="tutorial-voice">
@@ -102,8 +102,8 @@ function endDrag(event: PointerEvent) {
 .tutorial-card { position: absolute; visibility: hidden; }
 .tutorial-card.placed { visibility: visible; pointer-events: auto; }
 .tutorial-card::before {
-  content: ''; position: absolute; inset: -18px -22px; background: var(--inset);
-  mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 22px), transparent),
+  content: ''; position: absolute; inset: -18px calc(0px - var(--tutorial-fade-x)); background: var(--inset);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--tutorial-fade-x), #000 calc(100% - var(--tutorial-fade-x)), transparent),
     linear-gradient(transparent, #000 18px, #000 calc(100% - 18px), transparent);
   mask-composite: intersect; pointer-events: none;
 }

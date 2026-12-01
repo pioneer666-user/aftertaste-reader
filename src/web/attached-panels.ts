@@ -3,6 +3,7 @@ import { canvasCurve, type CardBounds } from '../core/canvas-routing.js';
 
 export const previewSize = { width: 326, height: 214, gap: 10 };
 export const tutorialWidth = 350;
+export const tutorialFadeX = 22;
 export const sourceSize = { width: 410, height: 266 };
 
 export function canvasTransform({ x, y, zoom }: Viewport) {
@@ -21,16 +22,19 @@ export function resizeSource(size: Size, delta: Point): Size {
   return { width: Math.max(240, size.width + delta.x), height: Math.max(165, size.height + delta.y) };
 }
 
-export function placeTutorial(area: CardBounds, focus: CardBounds, size: Size): Point {
+export function placeTutorial(area: CardBounds, focus: CardBounds, size: Size, reservePreview: boolean): Point {
   const gap = 14;
-  const right = focus.x + focus.width + gap, left = focus.x - gap - size.width;
+  const previewOverhang = Math.max(0, (previewSize.width - focus.width) / 2);
+  const sideGap = reservePreview ? gap + previewOverhang + tutorialFadeX : gap;
+  const right = focus.x + focus.width + sideGap, left = focus.x - sideGap - size.width;
   const top = focus.y - gap - size.height;
   const lastX = area.x + area.width - size.width, lastY = area.y + area.height - size.height;
-  if (top >= area.y && top <= lastY) {
-    if (right >= area.x && right <= lastX) return { x: right - focus.x, y: top - focus.y };
-    if (left >= area.x && left <= lastX) return { x: left - focus.x, y: top - focus.y };
+  const y = fit(top, area.y, lastY);
+  if (reservePreview || y === top) {
+    if (right >= area.x && right <= lastX) return { x: right - focus.x, y: y - focus.y };
+    if (left >= area.x && left <= lastX) return { x: left - focus.x, y: y - focus.y };
   }
-  return { x: fit(right, area.x, lastX) - focus.x, y: fit(top, area.y, lastY) - focus.y };
+  return { x: fit(right, area.x, lastX) - focus.x, y: y - focus.y };
 }
 
 export function placeSource(area: CardBounds, node: CardBounds, note: CardBounds | undefined): Point {

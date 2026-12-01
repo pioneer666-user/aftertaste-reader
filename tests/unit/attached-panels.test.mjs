@@ -12,7 +12,7 @@ const vite = await createServer({
 });
 const {
   attachedBounds, attachedLeader, canvasBounds, canvasDrag, canvasTransform, overlapsCanvas,
-  placeSource, placeTutorial, previewSize, resizeSource, sourceFits, sourceSize, tutorialWidth,
+  placeSource, placeTutorial, previewSize, resizeSource, sourceFits, sourceSize, tutorialFadeX, tutorialWidth,
 } = await vite.ssrLoadModule('/src/web/attached-panels.ts').finally(() => vite.close());
 
 const node = { x: 350, y: 410, ...nodeSize };
@@ -36,7 +36,7 @@ test('逐档比较四种附件的宽、高和偏移，源代码与教程引线�
   const preview = attachedBounds(node, { x: (node.width - previewSize.width) / 2, y: -previewSize.height - previewSize.gap }, previewSize);
   const noteBox = attachedBounds(node, { x: note.x, y: note.y + 18 }, { width: note.width, height: note.height - 18 });
   const source = attachedBounds(node, placeSource(area, node, note), sourceSize);
-  const callout = attachedBounds(node, placeTutorial(area, node, tutorial), tutorial);
+  const callout = attachedBounds(node, placeTutorial(area, node, tutorial, true), tutorial);
   const baseline = [noteBox, preview, source, callout];
   for (const view of [
     { x: 0, y: 0, zoom: 1 }, { x: 95, y: -30, zoom: 0.5 }, { x: 0, y: 0, zoom: 1 },
@@ -70,15 +70,15 @@ test('非 1 倍首开、左右择位、拖动与调尺寸均以画布单位计�
     const view = { x: 30, y: 20, zoom };
     const world = canvasBounds(area, view);
     const source = attachedBounds(node, placeSource(world, node), sourceSize);
-    const callout = attachedBounds(node, placeTutorial(world, node, tutorial), tutorial);
+    const callout = attachedBounds(node, placeTutorial(world, node, tutorial, true), tutorial);
     near(project(source, view).width, 410 * zoom, 'source first open');
     near(project(source, view).height, 266 * zoom, 'source first open height');
     near(project(callout, view).width, 350 * zoom, 'tutorial first open');
     near(project(callout, view).height, 100 * zoom, 'tutorial first open height');
   }
-  assert.deepEqual(placeTutorial(area, node, tutorial), { x: 242, y: -114 });
-  assert.deepEqual(placeTutorial(area, { ...node, x: 1150 }, tutorial), { x: -364, y: -114 });
-  assert.deepEqual(placeTutorial(area, { ...node, x: 1150, y: 12 }, tutorial), { x: -60, y: -12 });
+  assert.deepEqual(placeTutorial(area, node, tutorial, false), { x: 242, y: -114 });
+  assert.deepEqual(placeTutorial(area, { ...node, x: 1150 }, tutorial, false), { x: -364, y: -114 });
+  assert.deepEqual(placeTutorial(area, { ...node, x: 1150, y: 12 }, tutorial, false), { x: -60, y: -12 });
   assert.deepEqual(placeSource(area, { ...node, y: 760 }), { x: 78, y: -280 });
   const split = { x: 8, y: 8, width: 764, height: 560 };
   assert.equal(sourceFits(canvasBounds(split, { x: 0, y: 0, zoom: 1.5 })), true);
@@ -92,6 +92,16 @@ test('非 1 倍首开、左右择位、拖动与调尺寸均以画布单位计�
   const box = attachedBounds(node, { x: offset.x + delta.x, y: offset.y + delta.y }, sourceSize);
   const dragged = project(box, { x: 0, y: 0, zoom: 1 });
   assert.deepEqual([dragged.x, dragged.y], [node.x + offset.x - 250, node.y + offset.y - 60]);
+});
+
+test('教程在节点右上或左上首开时，羽化底也给预览留出空隙', () => {
+  const previewOverhang = (previewSize.width - node.width) / 2;
+  const right = placeTutorial(area, node, tutorial, true);
+  assert.equal(right.x - node.width - previewOverhang - tutorialFadeX, 14);
+  for (const focus of [{ ...node, x: 1150 }, { ...node, x: 1150, y: 12 }]) {
+    const left = placeTutorial(area, focus, tutorial, true);
+    assert.equal(-previewOverhang - (left.x + tutorial.width) - tutorialFadeX, 14);
+  }
 });
 
 test('跨焦点拖教程，曲线连接实际两端；拖组时两端同步移动', () => {

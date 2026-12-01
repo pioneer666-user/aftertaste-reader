@@ -101,9 +101,10 @@ try {
   const startOffset = await offset('decision');
   const tutorialLine = graph.locator('.tutorial-leader path');
   const beforeDrag = await tutorialLine.getAttribute('d');
-  await dragTitle(-450, 30);
+  const shift = startOffset.x > 0 ? -450 : 550;
+  await dragTitle(shift, 30);
   const parked = await offset('decision');
-  near(parked.x, startOffset.x - 450 / startOffset.zoom);
+  near(parked.x, startOffset.x + shift / startOffset.zoom);
   near(parked.y, startOffset.y + 30 / startOffset.zoom);
   assert.notEqual(await tutorialLine.getAttribute('d'), beforeDrag);
   assert.equal(await view(), predictionViewport);
@@ -115,6 +116,15 @@ try {
   await next();
   await graph.locator('[data-tutorial-step="reject"]').waitFor();
   await shown('reject');
+  const gap = await callout.evaluate(el => {
+    const graph = el.closest('.graph-area');
+    const paper = graph.querySelector('[data-preview-for="reject"] .preview-paper').getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    const zoom = new DOMMatrixReadOnly(getComputedStyle(graph.querySelector('.vue-flow__transformationpane')).transform).a;
+    const fade = Math.abs(parseFloat(getComputedStyle(el, '::before').left)) * zoom;
+    return Math.max(rect.left - fade - paper.right, paper.left - rect.right - fade) / zoom;
+  });
+  near(gap, 14);
   assert.equal(await graph.locator('[data-route-edge]').count(), 1);
   await graph.locator('.tutorial-card').getByRole('button', { name: '对照源码' }).click();
   const source = graph.locator('.loop-node-source:visible');
