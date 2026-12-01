@@ -19,6 +19,7 @@ import type { NoteQuote } from '../core/notes.js';
 import LoopStepPreview from './LoopStepPreview.vue';
 import { useStepPreview } from './step-preview-state.js';
 import LoopAnnotation from './LoopAnnotation.vue';
+import { useAnnotationDisclosure } from './annotation-disclosure.js';
 import LoopExamplePicker from './LoopExamplePicker.vue';
 import LoopTutorialCard from './LoopTutorialCard.vue';
 import LoopCards from './LoopCards.vue';
@@ -259,7 +260,6 @@ function memberAttributes(key: string) {
   } : {};
 }
 const readingPanel = ref<InstanceType<typeof LoopReading>>();
-const noteChoices = ref(new Map<string, boolean>());
 const raisedNote = ref('');
 const noteOffsets = ref(new Map<string, CardBounds>());
 function noteBounds(id: string, offset: CardBounds | undefined) {
@@ -267,7 +267,7 @@ function noteBounds(id: string, offset: CardBounds | undefined) {
   else noteOffsets.value.delete(id);
 }
 function setNote(id: string, open: boolean) {
-  noteChoices.value.set(id, open);
+  chooseNote(id, open);
   raisedNote.value = open ? id : '';
 }
 function selectCard(id: string, annotated: boolean, event: MouseEvent) {
@@ -480,7 +480,7 @@ const annotationPaneWidth = computed(() =>
 // The annotation lives outside the measured card, so its disclosure never moves ports or writes layout.
 const defaultOpenNotes = computed(() => {
   const open = new Set<string>();
-  if (!loop.value || !layout.value || paneSize.value.width <= 760) return open;
+  if (!props.active || !ready.value || loading.value || !loop.value || !layout.value || paneSize.value.width <= 760) return open;
   const { positions } = layout.value;
   const { x, y, zoom } = viewport.value;
   const groupHeaders = visibleGroups.value.map(group => groupBounds(positions, group.members, dimensions));
@@ -488,6 +488,7 @@ const defaultOpenNotes = computed(() => {
     if (!step.annotation || !visibility.value.node(step.id)) continue;
     const p = positions[step.id]!;
     const right = p.x + 240, top = p.y + nodeSize.height, bottom = top + 208;
+    if ((p.x + nodeSize.width) * zoom + x <= 0 || top * zoom + y <= 0) continue;
     if (right * zoom + x > annotationPaneWidth.value || bottom * zoom + y > paneSize.value.height) continue;
     const overlaps = (q: Point, width: number, height: number) =>
       q.x < right && q.x + width > p.x && q.y < bottom && q.y + height > top;
@@ -501,6 +502,7 @@ const defaultOpenNotes = computed(() => {
   }
   return open;
 });
+const { isOpen: noteOpen, choose: chooseNote, reset: resetNotes } = useAnnotationDisclosure(defaultOpenNotes);
 const selectedLegend = computed(() => libraries.value.find(legend => legendKey(legend.id) === selected.value));
 const usedLibraries = computed(() => libraries.value.filter(legend => legend.uses.some(use => use.path === selected.value)));
 const hasNodes = computed(() => ids.value.length > 0);
@@ -1308,11 +1310,11 @@ async function relayout() {
   rearrangeDialog.value.close();
   if (!editable.value || !idle.value || !layout.value || !reading.value) return;
   clearSelection();
-  noteChoices.value.clear();
   raisedNote.value = '';
   changed(rearrange(layout.value, ids.value, reading.value.relations));
   render();
   await setViewport(layout.value.viewport);
+  resetNotes();
 }
 
 function discardDraft() {
@@ -1486,8 +1488,8 @@ onUnmounted(() => {
             <LoopStepPreview v-if="loopId && previewStep === data.key" :id="flowId + '-step-preview'" :step-id="data.key"
               :explanation="data.step.explanation" :language="language" :leaving="previewLeaving" :tutorial="!!tutorialStep"
               @placed="shown => { if (shown) placedStep = data.key; else if (placedStep === data.key) placedStep = '' }" />
-            <LoopAnnotation v-if="loopId && data.step.annotation" :step="data.step" :language="language" :pane-width="annotationPaneWidth"
-              :open="noteChoices.get(data.key) ?? defaultOpenNotes.has(data.key)" :raised="raisedNote === data.key"
+            <LoopAnnotation v-if="loopId && data.step.annotation" :step="data.step" :language="language"
+              :open="noteOpen(data.key)" :raised="raisedNote === data.key"
               @bounds="noteBounds(nodeId(data.key), $event)" @toggle="setNote(data.key, $event)" @read="readAnnotation(data.key, $event)" />
             <Handle id="out" type="source" :position="Position.Right" />
           </template>

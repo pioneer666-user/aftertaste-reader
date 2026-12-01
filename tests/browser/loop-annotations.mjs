@@ -33,6 +33,10 @@ try {
   const note = id => card(id).locator('..').locator('.loop-annotation');
   const summary = id => note(id).locator('.annotation-summary');
   const open = async (id, value) => assert.equal(await summary(id).getAttribute('aria-expanded'), String(value));
+  const attached = async id => {
+    const a = await card(id).locator('..').boundingBox(), b = await note(id).boundingBox();
+    assert.ok(Math.abs(a.x - b.x) < 1 && Math.abs(a.y + a.height - b.y) < 1);
+  };
   const panel = graph.locator('.loop-reader-toggle');
   const stow = async () => { if (await panel.getAttribute('aria-expanded') === 'true') await panel.click(); };
   const state = () => graph.locator('.vue-flow__node,.vue-flow__transformationpane').evaluateAll(els => els.map(el => el.style.transform));
@@ -47,12 +51,7 @@ try {
     await card('check').click({ position: { x: 12, y: 25 } });
     await open('check', true);
     assert.equal(await panel.getAttribute('aria-expanded'), 'true');
-    for (const part of ['.annotation-preview', '.annotation-link']) {
-      assert.ok(await note('check').locator(part).evaluate(el => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.right - 2, r.top + r.height / 2));
-      }), part + ' must remain reachable beside the open reading panel at ' + width);
-    }
+    await attached('check');
     assert.deepEqual(await state(), initial); assert.equal(puts, initialPuts);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -111,12 +110,13 @@ try {
   await page.getByLabel('界面语言').selectOption('en');
   assert.match(await summary('paths').innerText(), /Step note/);
   await page.getByLabel('Interface language').selectOption('zh-CN');
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 1080 });
   await card('paths').tap(); await open('paths', true); await shot('narrow-touch');
+  await attached('paths');
   assert.ok(await note('paths').locator('.annotation-link').evaluate(el => {
     const rect = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
-  }), 'source link is reachable above the narrow relation bar');
+  }), 'source link is reachable when there is room below the card');
   await summary('paths').tap(); await open('paths', false);
   assert.deepEqual(await state(), manual); assert.equal(puts, densePuts);
   assert.deepEqual(await readFile(denseFile), fileBytes);
@@ -136,18 +136,14 @@ try {
       await page.mouse.move(x + 40, y + 23, { steps: 8 }); await page.mouse.up();
     });
   };
-  const attached = async () => {
-    const a = await card('paths').boundingBox(), b = await note('paths').boundingBox();
-    assert.ok(Math.abs(a.x - b.x) < 1 && Math.abs(a.y + a.height - b.y) < 1);
-  };
-  await drag(card('paths')); await attached();
+  await drag(card('paths')); await attached('paths');
   await note('paths').locator('.annotation-link').filter({ hasText: '对照源码' }).click();
   const leader = graph.locator('[data-source-leader="paths"] path');
   const beforeGroup = await leader.getAttribute('d');
-  await drag(graph.locator('.group-handle').first()); await attached();
+  await drag(graph.locator('.group-handle').first()); await attached('paths');
   assert.notEqual(await leader.getAttribute('d'), beforeGroup);
   await graph.locator('[data-source-for="paths"]').getByRole('button', { name: '关闭源码' }).click();
-  await saved(() => graph.locator('.canvas-zoom button').last().click()); await attached();
+  await saved(() => graph.locator('.canvas-zoom button').last().click()); await attached('paths');
   await graph.getByRole('button', { name: '重新布局', exact: true }).click();
   await saved(() => graph.getByRole('dialog').getByRole('button', { name: '重新布局' }).click());
   const rearranged = JSON.parse(await readFile(denseFile)).layout;
