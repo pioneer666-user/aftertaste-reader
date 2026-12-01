@@ -18,7 +18,7 @@ watchPostEffect(onCleanup => {
   measure();
   const intersection = new IntersectionObserver(([entry]) => {
     inView.value = !!entry && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
-  });
+  }, { threshold: [0, Number.EPSILON] });
   intersection.observe(content);
   onCleanup(() => { resize.disconnect(); intersection.disconnect(); });
 });
