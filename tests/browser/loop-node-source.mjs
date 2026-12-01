@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { build, repository } from '../fixtures/dependency-canvas.mjs';
@@ -409,6 +409,22 @@ try {
   assert.match(await sidebarSource.locator('.source-line').nth(496 - expected[1].start).innerText(), /496.*\.length/u);
   assert.equal(writes.length, savedLayouts);
   report.checks.push('960 × 275 的短分屏由附注进入右栏，固定源码仍可读');
+
+  const layoutFile = path.join(project, 'docs/aftertaste/loops/marked-gfm-table-width/layout.json');
+  const state = JSON.parse(await readFile(layoutFile, 'utf8'));
+  const position = state.layout.positions['column-check'];
+  state.layout.viewport = { x: 150 - position.x * 2, y: 120 - position.y * 2, zoom: 2 };
+  await writeFile(layoutFile, JSON.stringify(state));
+  await page.setViewportSize({ width: 800, height: 770 });
+  await page.goto('about:blank');
+  await openReader(page, url);
+  if (await side.getAttribute('aria-expanded') === 'true') await side.click();
+  await card('column-check').press('Enter');
+  await action.click();
+  await sidebarSource.waitFor();
+  assert.equal(await panel('column-check').count(), 0);
+  assert.equal(writes.length, savedLayouts);
+  report.checks.push('2 倍窄画布的默认源码窗放不下时通过阅读栏读原行段');
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

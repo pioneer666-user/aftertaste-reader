@@ -28,7 +28,7 @@ import LoopReading from './LoopReading.vue';
 import LoopNodeSource from './LoopNodeSource.vue';
 import SelectionFloat from './SelectionFloat.vue';
 import { nodeSourceFrame, watchCanvasGeometry } from './canvas-overlays.js';
-import { canvasBounds, canvasTransform } from './attached-panels.js';
+import { canvasBounds, canvasTransform, sourceFits } from './attached-panels.js';
 import { groupBounds, librarySize, maxZoom, minZoom, moveMembers, nodeSize, rearrange, reconcileLayout, renewedPaths, updateGroup } from '../core/canvas-layout.js';
 import type { CanvasGroup, CanvasLayout, Point } from '../core/canvas-layout.js';
 import { relationKey, switchVisibility } from '../core/switch-visibility.js';
@@ -292,7 +292,7 @@ function selectCard(id: string, annotated: boolean, event: MouseEvent) {
   if (!event.detail) nextTick(() => nodeSourceAction.value?.focus({ preventScroll: true }));
 }
 async function readAnnotation(id: string, source: boolean) {
-  if (source && desktopSource.value) {
+  if (source && (openSources.value.has(id) || sourceFits(sourceArea.value))) {
     openNodeSource(id, document.activeElement);
     return;
   }
@@ -450,7 +450,8 @@ function closeNodeSource(id: string, restoreFocus = true) {
 }
 function toggleNodeSource(id: string) {
   if (openSources.value.has(id)) closeNodeSource(id, false);
-  else openNodeSource(id, nodeSourceAction.value ?? null, false);
+  else if (sourceFits(sourceArea.value)) openNodeSource(id, nodeSourceAction.value ?? null, false);
+  else void readAnnotation(id, true);
 }
 watch([selected, visibleKeys, idle, desktopSource, () => props.toolsCovered, cardsBusy], ([id, shown, still, desktop, covered, busy]) => {
   if (!desktop || !still || covered || busy || sourceActions.value?.id !== id || !shown.has(id)) hideSourceActions();

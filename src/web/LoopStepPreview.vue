@@ -8,6 +8,7 @@ const props = defineProps<{ stepId: string; explanation: string; language: Langu
 const html = computed(() => renderMarkdown(props.explanation));
 const body = ref<HTMLElement>();
 const clipped = ref(false);
+const inView = ref(false);
 watchPostEffect(onCleanup => {
   const content = body.value;
   if (!content?.firstElementChild) return;
@@ -15,7 +16,11 @@ watchPostEffect(onCleanup => {
   const resize = new ResizeObserver(measure);
   resize.observe(content.firstElementChild);
   measure();
-  onCleanup(() => resize.disconnect());
+  const intersection = new IntersectionObserver(([entry]) => {
+    inView.value = !!entry && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+  });
+  intersection.observe(content);
+  onCleanup(() => { resize.disconnect(); intersection.disconnect(); });
 });
 </script>
 
@@ -26,7 +31,7 @@ watchPostEffect(onCleanup => {
     @pointerdown.stop @mousedown.stop @click.stop @dblclick.stop @wheel.stop>
     <div class="preview-motion">
       <div class="preview-paper">
-        <div ref="body" class="preview-body" :tabindex="clipped ? 0 : undefined"><div class="markdown" v-html="html"></div></div>
+        <div ref="body" class="preview-body" :inert="!inView" :tabindex="clipped ? 0 : undefined"><div class="markdown" v-html="html"></div></div>
         <small v-if="clipped">{{ translate(language, 'loopPreviewMore') }}</small>
       </div>
     </div>

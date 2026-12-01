@@ -44,6 +44,10 @@ export function placeSource(area: CardBounds, node: CardBounds, note: CardBounds
   };
 }
 
+export function sourceFits(area: CardBounds | undefined) {
+  return !!area && area.width >= sourceSize.width && area.height >= sourceSize.height;
+}
+
 function fit(value: number, first: number, last: number) {
   return Math.max(first, Math.min(last, value));
 }

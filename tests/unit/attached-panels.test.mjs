@@ -12,7 +12,7 @@ const vite = await createServer({
 });
 const {
   attachedBounds, attachedLeader, canvasBounds, canvasDrag, canvasTransform, overlapsCanvas,
-  placeSource, placeTutorial, previewSize, resizeSource, sourceSize, tutorialWidth,
+  placeSource, placeTutorial, previewSize, resizeSource, sourceFits, sourceSize, tutorialWidth,
 } = await vite.ssrLoadModule('/src/web/attached-panels.ts').finally(() => vite.close());
 
 const node = { x: 350, y: 410, ...nodeSize };
@@ -80,6 +80,10 @@ test('非 1 倍首开、左右择位、拖动与调尺寸均以画布单位计�
   assert.deepEqual(placeTutorial(area, { ...node, x: 1150 }, tutorial), { x: -364, y: -114 });
   assert.deepEqual(placeTutorial(area, { ...node, x: 1150, y: 12 }, tutorial), { x: -60, y: -12 });
   assert.deepEqual(placeSource(area, { ...node, y: 760 }), { x: 78, y: -280 });
+  const split = { x: 8, y: 8, width: 764, height: 560 };
+  assert.equal(sourceFits(canvasBounds(split, { x: 0, y: 0, zoom: 1.5 })), true);
+  assert.equal(sourceFits(canvasBounds(split, { x: 0, y: 0, zoom: 2 })), false);
+  assert.equal(sourceFits(canvasBounds({ ...split, width: 990, height: 475 }, { x: 0, y: 0, zoom: 2 })), false);
 
   const delta = canvasDrag({ x: 175, y: 220 }, { x: 300, y: 250 }, 0.5);
   assert.deepEqual(delta, { x: -250, y: -60 });

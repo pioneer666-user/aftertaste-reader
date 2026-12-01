@@ -180,13 +180,34 @@ try {
   assert.ok((await rect(note)).top >= (await rect(card('check'))).bottom - 2);
   await point('check');
   await centered('check');
-  state.layout.positions.build = { x: 370, y: -34 };
-  await writeJSON(layout, state); await open(previewId, 'build');
-  await card('build').press('Tab');
-  await card('build').focus(); await shown('build');
-  const cropped = await centered('build');
-  assert.ok(cropped.bubble.top < (await rect(graph.locator('.graph-area'))).top);
-  await card('build').press('Enter'); await graph.locator('[data-reading-step=build]').waitFor();
+  state.layout.positions.append = { x: 370, y: -34 };
+  await writeJSON(layout, state); await open(previewId, 'append');
+  await card('append').press('Tab');
+  await card('append').focus(); await shown('append');
+  const cropped = await centered('append');
+  assert.ok(cropped.bubble.bottom < (await rect(graph.locator('.graph-area'))).top);
+  assert.equal(await preview.locator('.preview-body').evaluate(el => el.inert), true);
+  await card('append').press('Tab');
+  assert.ok(await page.evaluate(() => !document.activeElement.closest('.loop-step-preview')));
+  await graph.getByRole('button', { name: '抓手工具', exact: true }).click();
+  const blank = await graph.locator('.vue-flow__pane').evaluate(pane => {
+    const bounds = pane.getBoundingClientRect();
+    for (let y = bounds.top + 90; y < bounds.bottom - 220; y += 30) {
+      for (let x = bounds.left + 150; x < bounds.right - 370; x += 40) {
+        if (document.elementFromPoint(x, y) === pane) return { x, y };
+      }
+    }
+    throw new Error('No empty canvas to pan the preview back into view');
+  });
+  await saved(async () => {
+    await page.mouse.move(blank.x, blank.y); await page.mouse.down();
+    await page.mouse.move(blank.x, blank.y + 240, { steps: 8 }); await page.mouse.up();
+  });
+  await card('append').focus(); await shown('append');
+  await preview.locator('.preview-body:not([inert])').waitFor();
+  await card('append').press('Tab');
+  if (await preview.locator('.preview-body').evaluate(el => el === document.activeElement)) await page.keyboard.press('Tab');
+  await page.waitForFunction(() => document.activeElement?.matches('.preview-body a'));
   await page.getByRole('button', { name: '文件依赖图', exact: true }).click();
   const dep = page.locator('.dependency-canvas:visible');
   await dep.locator('[data-file="src/rules.mjs"]').hover(); await page.waitForTimeout(400);
