@@ -1,6 +1,6 @@
 # 生成文件讲解与闭环
 
-先按[首次安装](../../README.md#首次安装)取得 Skill 和本地 Git 项目的绝对路径。开发者也可以从已构建仓库中显式读取同名 Skill。[D010 开发树用例](../work/2026/11/D010-generation-skill/evidence.md)
+先按[首次安装](../../README.zh-CN.md#首次安装)取得 Skill 和本地 Git 项目的绝对路径。开发者也可以从已构建仓库中显式读取同名 Skill。[D010 开发树用例](../work/2026/11/D010-generation-skill/evidence.md)
 
 ## 给讲解 AI 的请求
 

@@ -4,7 +4,7 @@
 
 - [references/](references/README.md) 提供制作、教法、逐文件生成、闭环、反馈与工具指导。
 - [assets/templates/](assets/templates/README.md) 保存偏好与阅读方向的唯一产品原件。
-- [首次安装](../../README.md#首次安装)和[生成讲解](../../docs/usage/generation-skill.md)说明显式加载和实际工具定位。
+- [首次安装](../../README.zh-CN.md#首次安装)和[生成讲解](../../docs/usage/generation-skill.md)说明显式加载和实际工具定位。
 
 现行发布范围见[规格 08](../../specs/001-first-release/08-current-spec-and-acceptance.md#release-order)。
 

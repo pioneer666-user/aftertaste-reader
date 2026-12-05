@@ -8,7 +8,7 @@
     "node": ">=24 <25"
   },
   "files": [
-    "README.en.md",
+    "README.zh-CN.md",
     "THIRD-PARTY-NOTICES.md",
     "docs/usage/assets/alpha2-bookmark-loop.png",
     "docs/usage/assets/alpha2-bookmark-source.png",
