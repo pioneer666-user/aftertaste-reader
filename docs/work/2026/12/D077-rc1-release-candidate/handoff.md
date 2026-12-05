@@ -2,16 +2,35 @@
 
 ## 当前结论与入口
 
-**暂缓发布。** 续验确认 `stop-reader` 在独立探测判定旧监听已失效后报告 `stopped`。合成在途响应场景中，旧连接在报告后约 6.3 秒才关闭。首轮旧入口 `200` 的响应归属仍不明，旧入口及旧会话在报告 `stopped` 时是否已失效仍未证实。独审 R2 维持停点。安装包、两档读回及卡片规则沿用已通过的证据。[发布停点](#release-stop) · [独审 R2](review.md#r2--2026-12-05--停服时序与发布停点)
+**技术审验通过，可交主脑整理首页并发布。** 修复包的实装专项验证了停止开始即撤销旧授权、已受理响应可收尾和同端口重启后新授权可用。独审 R3 关闭了 R2 的停服撤权停点。历史 `200` 的响应归属仍未查明。[停点结论](#release-stop) · [独审 R3](review.md#r3--2026-12-05--修复后候选包复核)
 
-- 固定成果候选 `b85421d2d24ea142ff699723a7442f57fd22e137`，派单基线 `4f14be8975573e5604de3e85ea9f0cd251ec66a1`。[任务单](task.md)
-- [候选安装包](../../../../../.local/D077/candidate/aftertaste-reader-0.1.0-rc.1.tgz)为 **2,333,542 字节**，含 315 个文件。SHA-256 为 `cb654270847053cdceef2a84ffd281a010b4edea5b5587d11a6d030eeea0bbaa`。[包校验文件](../../../../../.local/D077/candidate/SHA256SUMS.txt) · [包内文件及逐项 SHA-256](../../../../../.local/D077/candidate/package-files.sha256) · [含字节大小的清单](../../../../../.local/D077/candidate/evidence/package-files.json)
-- 类型检查、构建、实装和 Skill 检查通过。全套回归首轮 135/137，两项失败在同一候选上定向复跑 2/2。[自测详情](#validation)
-- 版本与三份 B016 文档已提交。本轮由回执提交 `29b7e94` 接续，沿用同一产品候选与归档指纹。本地保留 `codex/release-rc-1`，`dev` 仍为 `4f14be8`。停点关闭后按原单做本地整合与分支收尾。README、截图、推送和公开发布由主脑接回。
-- D077 为技术审验。作者曾允许 D076 合入 dev，Marked 两档的桌面操作和教学反馈仍待确认。作者可以任选[主线试读](../../../../../.local/D077/candidate/open-mainline.cmd)与[深档试读](../../../../../.local/D077/candidate/open-deep.cmd)。试读时可看主线是否讲清普通规则，以及跳过教程能否找到第一张输入卡、预测后的揭晓是否讲清换行为什么留到下一轮。
+- 固定候选 `c331706bc352a0c33b3fc7e1555df1fcb91d756e`，由 `codex/release-rc-1@10ba134` 普通合并 `dev@c7aba61`。本单派单基线为 `4f14be8975573e5604de3e85ea9f0cd251ec66a1`。[任务单](task.md) · [D078 回执](../D078-reader-stop-revocation/handoff.md)
+- [修复后候选包](../../../../../.local/D077/rc1-d078/aftertaste-reader-0.1.0-rc.1.tgz)为 **2,333,628 字节**，含 315 个文件。SHA-256 为 `6bec8137f0c30d11b03f5c24d43f2425baee20d514f04a958c0a482a8315df0b`。[包校验文件](../../../../../.local/D077/rc1-d078/SHA256SUMS.txt) · [逐文件路径与 SHA-256](../../../../../.local/D077/rc1-d078/package-files.sha256) · [含大小的清单](../../../../../.local/D077/rc1-d078/evidence/package-files.json)
+- 全套回归首跑 140/140，历史三项定向复跑 2/3，Skill 10/10，实装停服专项 9/9。并发新建复跑再次出现既有错误码差异，唯一生成的讲解文件通过了实装只读校验，独审列为非阻断。[修复后验证](#repaired-validation) · [旧候选首跑与复跑](#validation)
+- 已合入本地 `dev`，合并提交为 `28c17327fa34d7eed03139d3b0c7267572e2ac84`，父提交为 `c7aba61b53575e7abed409aa8ff9d1fdf9af64eb` 和 `c331706bc352a0c33b3fc7e1555df1fcb91d756e`。合并树与受审候选一致。已确认任务分支完整进入 `dev` 并正常删除本地 `codex/release-rc-1`。README、截图、最终打包核验、推送及公开预发行由主脑接回。
+- 作者曾允许 D076 合入 `dev`，两档的桌面操作与教学反馈仍待确认。可任选[主线试读](../../../../../.local/D077/rc1-d078/open-mainline.cmd)和[深档试读](../../../../../.local/D077/rc1-d078/open-deep.cmd)。可关注主线能否讲清普通规则、跳过教程能否找到第一张输入卡，以及预测后的揭晓能否讲清换行为什么留到下一轮。
+
+<a id="repaired-validation"></a>
+## 修复后候选的构建与实装
+
+从 `c331706bc352a0c33b3fc7e1555df1fcb91d756e` 的 `git archive` 展开到 `.local/D077/rc1-d078/build/`。候选为 `codex/release-rc-1@10ba134` 普通合并 `dev@c7aba61`，保留 `0.1.0-rc.1` 根版本、锁文件依赖解析及三份 B016 文档。Windows 11 26200、Node 24.22.3、npm 10.9.8、Git 2.50.1.windows.1。[构建环境](../../../../../.local/D077/rc1-d078/evidence/environment.log)
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 锁文件与构建 | `npm ci --no-audit --no-fund` 安装锁定的 210 个包。`npm run typecheck`、`npm run build` 通过，Vite 仍有超过 500 kB 的分块提示。正常 `npm pack --foreground-scripts` 执行了 `prepack`。[依锁安装](../../../../../.local/D077/rc1-d078/evidence/npm-ci.log) · [类型检查](../../../../../.local/D077/rc1-d078/evidence/typecheck.log) · [构建](../../../../../.local/D077/rc1-d078/evidence/build.log) · [打包](../../../../../.local/D077/rc1-d078/evidence/pack.log) |
+| 全套首跑、Skill | `npm test` 以 `--test-concurrency=1` 串行运行，140/140，失败与跳过均 0。`node --test --test-concurrency=1 'tests/skills/*.test.mjs'` 通过 10/10。[首跑](../../../../../.local/D077/rc1-d078/evidence/test-first.log) · [Skill](../../../../../.local/D077/rc1-d078/evidence/skill-test.log) |
+| 历史用例定向复跑 | 同候选串行按名称复跑并发新建、同提交修订和缺失 Git 诊断，2/3。同提交修订和缺失 Git 诊断通过。并发新建仍只有一笔成功，失败方返回 `DOCUMENT_WRITE_FAILED`，预期 `DOCUMENT_EXISTS`。以实装 CLI 只读校验这次留下的唯一讲解文件，三个块及固定源码检查通过，校验前后 SHA-256 一致，目录无临时文件。该写入调用链及用例与旧候选、公开 alpha.3 相同，诊断根因未定位。[定向复跑](../../../../../.local/D077/rc1-d078/evidence/test-rerun.log) · [复跑范围](../../../../../.local/D077/rc1-d078/evidence/test-rerun-input.json) · [只读核对](../../../../../.local/D077/rc1-d078/evidence/concurrent-write-readback.json) |
+| D078 历史诊断差异 | D078 的基线和当时的候选均在缺失 Git 用例报 `GIT_READ_FAILED`，预期为 `OBJECT_UNAVAILABLE`，当时结论及原因待定位一并保留。本次隔离构建首跑与定向复跑均通过该用例。[D078 回执](../D078-reader-stop-revocation/handoff.md) · [D078 基线日志](../../../../../.local/D078/baseline-fixed-tests.log) · [D078 候选扩展回归](../../../../../.local/D078/candidate-regressions.log) |
+| 实装及归档 | 用新的 tgz 和空工具目录、空缓存执行 `npm install --prefix <隔离工具目录> --omit=dev <新 tgz>`，包括回味共安装 83 个包。`npm ls --all` 成功。Fastify 5.12.8、mdast-util-from-markdown 2.1.0 与构建锁一致，5 个间接依赖版本差异已记录。CLI、预构建网页、两档成品、Skill、标杆卡和许可证随包。315 项路径和哈希与实装完全一致。旧包与新包无路径增删，只有四个 CLI／服务模块新旧哈希不同，四模块与 D078 受审构建同字节。[安装](../../../../../.local/D077/rc1-d078/evidence/install.log) · [实装字节核对](../../../../../.local/D077/rc1-d078/evidence/package-installed.log) · [两包与依赖对照](../../../../../.local/D077/rc1-d078/evidence/candidate-diff-and-runtime.json) |
+| 新包的停服与重启 | `AFTERTASTE_BUILD` 指向新 tgz 实装目录的 `dist`。串行运行 `tests/unit/reader-session.test.mjs` 与 `tests/integration/reader-launch.test.mjs`，9/9。后台接受正式停止后，旧入口和会话在监听关闭前已返回 `403`。原连接新业务分发为零，已受理响应可结束。后台随后确认监听关闭并报告 `stopped`。新实例在原端口可取得新授权。前台验证用 Windows 测试夹具触发正式 `SIGINT` 处理器。[实装专项](../../../../../.local/D077/rc1-d078/evidence/installed-stop-regression.log) |
+| 新包的两档读回 | 公开 Marked 克隆干净检出 `b4eb83bbb48107720d95162ccecf829ba16be91e`，按包内说明放入两档。正式 CLI 和 HTTP 启停后分别读回，主线 3 个、深档 7 个源码行段与固定 Git 对象逐行相符。同端口重启后旧入口返回 `403`，新入口能读两档和网页资源。主线停在普通行内规则。深档的默认手牌为空，按普通规则从出卡、拾取走到 `raw-input → remaining-input → br-token`。教程第二幕仅预测，第三幕展开扫描、预览并进入揭晓交易。标杆卡 248 个可见字符，两条完整稿链接可用。[克隆](../../../../../.local/D077/rc1-d078/evidence/marked-checkout.json) · [正式读回](../../../../../.local/D077/rc1-d078/evidence/reader.log) · [规则验证](../../../../../.local/D077/rc1-d078/evidence/rules.log) · [试读脚本](../../../../../.local/D077/rc1-d078/evidence/author-entries.json) |
+
+执行和独审均未打开浏览器或录屏。已验证的自由领卡和教程为按发布成品执行的规则核对。桌面拖放、教学效果和其他平台尚未验证。
 
 <a id="validation"></a>
-## 自测与实装
+## 旧候选自测与实装
+
+旧候选为 `b85421d2d24ea142ff699723a7442f57fd22e137`。[旧候选安装包](../../../../../.local/D077/candidate/aftertaste-reader-0.1.0-rc.1.tgz)为 2,333,542 字节，SHA-256 为 `cb654270847053cdceef2a84ffd281a010b4edea5b5587d11a6d030eeea0bbaa`，含 315 项，包与旧证据继续保留。[旧包校验](../../../../../.local/D077/candidate/SHA256SUMS.txt) · [旧包逐文件校验](../../../../../.local/D077/candidate/package-files.sha256)
 
 | 检查 | 命令、结果和证据 |
 | --- | --- |
@@ -34,7 +53,9 @@
 - 同提交修订用例在前置建图报 `LOOP_WRITE_FAILED / EPERM`，未到修订断言。同候选定向复跑通过，根因未定位。
 
 <a id="release-stop"></a>
-## 发布停点
+## 停服发布停点与历史证据
+
+D078 同步撤权已进入新包。实装授权层及正式启停回归证明旧入口和旧会话在开始停服后、监听关闭前即被拒绝，已受理响应可以完成，同端口重启后新授权可读。独审 R3 关闭了 R2 停点。下文保留旧候选的原始观察与当时的判断，首轮 `200` 仍缺响应归属。[D078 回执](../D078-reader-stop-revocation/handoff.md) · [新包实装专项](../../../../../.local/D077/rc1-d078/evidence/installed-stop-regression.log) · [独审 R3](review.md#r3--2026-12-05--修复后候选包复核)
 
 ### 原始 `200` 的先后顺序
 
@@ -59,7 +80,7 @@
 
 在途组的 `403` 是停服前已开始的响应。两组都确认了新连接被拒绝和旧连接的实际关闭时点。旧连接在收到 `stopped` 后还能否接受新业务、旧授权在连接尾段何时失效，仍无直接观察。旧工作进程退出后已无法继续处理请求。[空闲组控制器](../../../../../.local/D077/stop-lifecycle/run-2/idle/controller.jsonl) · [空闲组实例](../../../../../.local/D077/stop-lifecycle/run-2/idle/worker-21636.jsonl) · [在途组控制器](../../../../../.local/D077/stop-lifecycle/run-2/pending/controller.jsonl) · [在途组实例](../../../../../.local/D077/stop-lifecycle/run-2/pending/worker-10380.jsonl)
 
-### 发布判断与最小修复建议
+### R2 当时的发布判断与修复建议
 
 [006 FR-024 与 SC-022](../../../../../specs/006-file-reader/spec.md)要求停服后旧私密入口失效、同端口重启后旧入口与旧会话失效。已确认 CLI 可以在旧连接和旧工作进程仍存活时报告 `stopped`。这个时序使 CLI 的报告无法证明旧授权已撤销。发布停点仍缺原实例授权门在停止后拒绝新请求的证据。
 
@@ -71,8 +92,8 @@
 
 ## 相对 alpha.3 的发行说明草稿
 
-这版将闭环中的节点说明固定在卡底，让节点预览、源码窗和教程随画布缩放，改善拖动定位和首开遮挡。随包新增 Marked 换行的两档试读和供讲解 AI 选题的标杆卡。主线解释开启 `breaks` 后仍看不到 `<br>` 的原因。深档打开 GFM，读者可以自由领卡跟两轮扫描，或先预测再看教程揭晓。逐文件讲解、闭环、固定提交取源和本机阅读继续随包。当前技术证据来自 Windows 的实装、CLI、HTTP 和规则回归。公开首页中的 alpha.3 版本文案及截图由主脑在接回后整理，发布前须用定稿包复验。
+这版将闭环中的节点说明固定在卡底，让节点预览、源码窗和教程随画布缩放，改善拖动定位和首开遮挡。随包新增 Marked 换行的两档试读和供讲解 AI 选题的标杆卡。主线解释开启 `breaks` 后仍看不到 `<br>` 的原因。深档打开 GFM，读者可以自由领卡跟两轮扫描，或先预测再看教程揭晓。阅读器开始停服时同步撤销本实例的旧入口及会话授权，已受理响应可继续完成。逐文件讲解、闭环、固定提交取源和本机阅读继续随包。当前技术证据来自 Windows 的实装、CLI、HTTP 和规则回归。公开首页中的 alpha.3 版本文案及截图由主脑在接回后整理，发布前须重新打包并复验定稿包。
 
 ## 试读资源与交回
 
-在本机双击[主线](../../../../../.local/D077/candidate/open-mainline.cmd)或[深档](../../../../../.local/D077/candidate/open-deep.cmd)，把窗口中输出的 `url` 值复制到浏览器，两个脚本均只生成链接。试读安装来自本单 tgz，项目及运行资料在 `.local/D077/candidate/`，本机端口为 `43777`，共用已有 Node 24 运行时 `.local/D073/rc1/bin/node.exe`。可双击[停止 D077 试读](../../../../../.local/D077/candidate/stop-reader.cmd)。本次验完的实例已经停服，D076 既有实例由其原入口管理。受验包、实装、清单和原始证据保留至公开下载核验结束。此回执交还主脑与本地 Git 写入权。
+在本机双击[主线](../../../../../.local/D077/rc1-d078/open-mainline.cmd)或[深档](../../../../../.local/D077/rc1-d078/open-deep.cmd)，把窗口中输出的 `url` 值复制到浏览器，两个脚本均只生成链接。试读安装来自修复后的受验 tgz，项目及运行资料在 `.local/D077/rc1-d078/`，本机端口为 `43780`，共用已有 Node 24 运行时 `.local/D073/rc1/bin/node.exe`。可双击[停止 D077 试读](../../../../../.local/D077/rc1-d078/stop-reader.cmd)。本次验完的实例已经停服，D076 既有实例由其原入口管理。新旧受验包、实装、清单和原始证据保留至公开下载核验结束。此回执交还主脑与本地 Git 写入权。
