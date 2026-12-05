@@ -199,11 +199,15 @@ export async function startReader(projectRoot: string, port: number = 4317, cont
     }
     return { ok: true, ...await loops.save(request.params.id, request.body) };
   });
+  function stop() {
+    session.revoke();
+    return server.close();
+  }
   try {
     const url = await server.listen({ host: '127.0.0.1', port });
-    return { server, url, entryUrl: url + session.entryPath, projectRoot: project };
+    return { server, url, entryUrl: url + session.entryPath, projectRoot: project, stop };
   } catch (error) {
-    await server.close();
+    await stop();
     if (systemCode(error) === 'EADDRINUSE') throw new ReaderError('PORT_IN_USE', '阅读端口已被占用。', '指定其他端口，或在原终端关闭属于自己的阅读服务。', { port });
     throw new ReaderError('SERVER_START_FAILED', '阅读服务启动失败。', '检查本机监听权限后重试。', { reason: systemCode(error) });
   }

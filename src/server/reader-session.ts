@@ -28,6 +28,11 @@ export function readerSession(control?: ReaderControl) {
   const entryPath = readerEntryPath(control ? instanceSignature(control.key, 'entry') : randomBytes(32).toString('base64url'));
   const password = randomBytes(32).toString('base64url');
   const authorization = 'Basic ' + Buffer.from('reader:' + password).toString('base64');
+  let revoked = false;
+
+  function revoke() {
+    revoked = true;
+  }
 
   // Check the raw request before the router can decode a path or report a bad URL.
   function serverFactory(dispatch: RequestListener) {
@@ -47,21 +52,27 @@ export function readerSession(control?: ReaderControl) {
       const local = localHost &&
         (origin === undefined || origin === `http://${host}`) &&
         (site === undefined || site === 'same-origin' || site === 'none');
-      const session = matches(request.headers.authorization, authorization);
       const challenge = request.headers['x-aftertaste-challenge'];
+      // Keep the instance probe available while business access is revoked and the listener is still open.
       if (control && local && request.url === '/' && typeof challenge === 'string' && /^[a-f0-9]{32}$/u.test(challenge)) {
         if (request.method === 'HEAD') {
           response.setHeader('X-Aftertaste-Proof', instanceSignature(control.key, 'proof', challenge));
         } else if (request.method === 'POST' &&
             matches(typeof request.headers['x-aftertaste-stop'] === 'string' ? request.headers['x-aftertaste-stop'] : undefined,
               instanceSignature(control.key, 'stop', challenge))) {
+          revoke();
           response.setHeader('X-Aftertaste-Proof', instanceSignature(control.key, 'proof', challenge));
           response.once('finish', control.stop);
           response.writeHead(204).end();
           return;
         }
       }
-      if (local && request.method === 'GET' && matches(request.url, entryPath)) {
+      if (revoked || !local) {
+        response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end(denied);
+        return;
+      }
+      const session = matches(request.headers.authorization, authorization);
+      if (request.method === 'GET' && matches(request.url, entryPath)) {
         if (request.headers['x-aftertaste-session'] === '1') {
           // Keep one protection space per origin so re-entry replaces its cached password.
           if (!session) response.setHeader('WWW-Authenticate', 'Basic realm="aftertaste-reader"');
@@ -90,7 +101,7 @@ session.send();
 </script></body></html>`);
         return;
       }
-      if (!local || !session || request.url?.split('?')[0] === '/reader-session') {
+      if (!session || request.url?.split('?')[0] === '/reader-session') {
         response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end(denied);
         return;
       }
@@ -101,5 +112,5 @@ session.send();
       dispatch(request, response);
     });
   }
-  return { entryPath, serverFactory };
+  return { entryPath, serverFactory, revoke };
 }

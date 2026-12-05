@@ -8,7 +8,7 @@ import { cli, repository } from './dependency-canvas.mjs';
 const exec = promisify(execFile);
 
 export async function launchFixture(prefix) {
-  const parent = path.join(repository, '.local/D058');
+  const parent = path.resolve(repository, process.env.AFTERTASTE_READER_LAUNCH_RUNS ?? '.local/D058');
   await mkdir(parent, { recursive: true });
   const run = await mkdtemp(path.join(parent, prefix + '-'));
   const profile = path.join(run, 'profile');

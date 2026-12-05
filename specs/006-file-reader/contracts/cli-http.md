@@ -19,13 +19,15 @@ node <产品根>/dist/cli/main.js serve --project <绝对目录> [--port <1..655
 
 启动成功输出一行 JSON，含 `ok:true`、`status:"ready"`、`projectRoot`、`reused`、普通 `location` 及 `browser:"requested"|"failed"|"skipped"`。默认 `open` 将入口交给系统默认浏览器，`requested` 表示系统接受打开请求。终端可见时也输出私密 `url`。仅链接模式或打开失败时，即便调用方重定向输出，仍返回私密 `url`。启动失败沿 CLI 错误格式和退出码，不返回 URL。登记或后台进程不可用分别为 `READER_INSTANCE_UNAVAILABLE` 或 `READER_WORKER_UNAVAILABLE`。停止返回 `stopped` 或 `not-running`，无法完成已确认实例的停止时返回 `READER_STOP_FAILED`。
 
-已有实例探测超时或结果暂不能确认时，打开及停止均返回 `READER_INSTANCE_UNVERIFIED` 并保留登记。停止请求发出后直到确认旧监听已失效才报告 `stopped`；无法确认时保留登记，可重试。
+已有实例探测超时或结果暂不能确认时，打开及停止均返回 `READER_INSTANCE_UNVERIFIED` 并保留登记。后台实例接受有效的停止请求、或前台实例开始处理 Ctrl+C/SIGTERM 时，立即撤销本实例的私密入口和会话授权。此后，即使沿用已建立的连接，也不能获取新会话或受理新的项目读写。停服前已受理的响应可以正常收尾，其他实例的授权独立。
+
+后台 `stop-reader` 确认旧实例监听已失效后才报告 `stopped`，旧连接可继续收尾。无法确认时保留登记，可重试。前台 `serve` 在优雅关闭完成后报告 `stopped`。两条路径报告 `stopped` 时，旧授权已经撤销。
 
 授权页面从同源 `GET /api/reader-entry` 请求入口路径，附 `X-Aftertaste-Entry: 1`；响应不可缓存。加入本页最初的普通位置片段后供读者复制。启动步骤、来源、匿名拒绝和会话过期规则见下。
 
 ## 浏览器会话
 
-交付的 `url` 为私密入口。普通地址和深链仅含位置。浏览器打开入口后自动完成 HTTP Basic 握手。程序客户端对同一入口发送 GET、Accept: application/json，取得 username、password 后仅向同一来源发送 Basic Authorization。服务退出后启动和会话凭据均失效。来源或会话无效统一返回 403 和通用提示；只有持有效令牌的浏览器握手可收到 401 挑战。
+交付的 `url` 为私密入口。普通地址和深链仅含位置。浏览器打开入口后自动完成 HTTP Basic 握手。程序客户端对同一入口发送 GET、Accept: application/json，取得 username、password 后仅向同一来源发送 Basic Authorization。来源、私密入口或会话无效统一返回 403 和通用提示；只有持有效令牌的浏览器握手可收到 401 挑战。
 
 ## 读取
 

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import { lstat, mkdir, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer, get } from 'node:http';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkAnonymous } from '../fixtures/anonymous-reader.mjs';
-import { build } from '../fixtures/dependency-canvas.mjs';
+import { build, cli } from '../fixtures/dependency-canvas.mjs';
 import { launchFixture } from '../fixtures/reader-launch.mjs';
 import { createReaderProject } from '../fixtures/reader-project.mjs';
 import { readerFetch, registerEntry } from '../fixtures/reader-session.mjs';
@@ -24,7 +28,9 @@ async function listen(server, port = 0) {
 }
 
 async function authorization(entry) {
-  const { username, password } = await (await fetch(entry, { headers: { accept: 'application/json' } })).json();
+  const reply = await fetch(entry, { headers: { accept: 'application/json' } });
+  assert.equal(reply.status, 200);
+  const { username, password } = await reply.json();
   return 'Basic ' + Buffer.from(username + ':' + password).toString('base64');
 }
 
@@ -86,6 +92,7 @@ test('coalesces concurrent launchers, reuses the project at new locations and pr
 
   const other = await fixture.link(b, ['--port', urlA.port]);
   assert.notEqual(new URL(other.url).origin, urlA.origin);
+  await registerEntry(other.url);
   assert.equal((await fetch(new URL(urlA.pathname + urlA.search, other.location))).status, 403);
   assert.equal((await fetch(new URL('/api/documents', other.location), {
     headers: { Authorization: await authorization(first.url) },
@@ -95,7 +102,9 @@ test('coalesces concurrent launchers, reuses the project at new locations and pr
   assert.equal(new URL(restarted.url).origin, urlA.origin);
   assert.equal((await fetch(first.url)).status, 403);
   assert.equal((await readerFetch(urlA.origin + '/api/documents')).status, 403);
-  assert.equal((await fetch(other.url)).status, 200);
+  assert.equal((await readerFetch(new URL('/api/documents', other.location))).status, 200);
+  await registerEntry(restarted.url);
+  assert.equal((await readerFetch(urlA.origin + '/api/documents')).status, 200);
   assert.equal(await fixture.stop(a), 'stopped');
   assert.equal(await fixture.stop(b), 'stopped');
 });
@@ -129,7 +138,7 @@ test('ignores stale state and occupied ports without sending credentials to thei
 test('a temporarily unresponsive instance keeps its registration until a stop is confirmed', async () => {
   const { startReader } = await import(pathToFileURL(path.join(build, 'server/reader.js')));
   const secret = 'e'.repeat(64);
-  const reader = await startReader(a, 0, { key: secret, stop: () => { void reader.server.close(); } });
+  const reader = await startReader(a, 0, { key: secret, stop: () => { void reader.stop(); } });
   const http = reader.server.server;
   const handle = http.listeners('request')[0];
   let availability = 'paused';
@@ -194,3 +203,94 @@ test('browser launcher failure leaves a ready service with a copyable link', asy
   assert.ok(reopened.reused && reopened.url === output.url);
   assert.equal(await fixture.stop(a), 'stopped');
 });
+
+for (const mode of ['stop-reader', 'serve SIGINT']) {
+  test(`${mode} revokes before closing the listener and reports stopped in order`, { timeout: 30000 }, async t => {
+    const foreground = mode === 'serve SIGINT';
+    const observation = path.join(fixture.run, foreground ? 'foreground-stop' : 'background-stop');
+    await mkdir(observation);
+    const preload = fileURLToPath(new URL('../fixtures/reader-stop-observer.cjs', import.meta.url)).replaceAll('\\', '/');
+    const env = { ...fixture.environment, AFTERTASTE_STOP_OBSERVATION: observation, NODE_OPTIONS: `--require "${preload}"` };
+    const completed = event => readFile(path.join(observation, event), 'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    async function observe(event) {
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const value = await completed(event);
+        if (value !== undefined) return value;
+        await delay(10);
+      }
+      assert.fail('missing stop event: ' + event);
+    }
+
+    let start;
+    let report;
+    if (foreground) {
+      const reservation = createServer();
+      const port = await listen(reservation);
+      await new Promise(resolve => reservation.close(resolve));
+      const child = fork(cli, ['serve', '--project', a, '--port', port], { env, silent: true, windowsHide: true });
+      const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+      const exit = once(child, 'exit');
+      t.after(async () => {
+        if (child.exitCode === null && child.signalCode === null) child.kill();
+        await exit;
+      });
+      start = JSON.parse((await lines.next()).value);
+      report = () => {
+        if (process.platform === 'win32') child.send('SIGINT');
+        else child.kill('SIGINT');
+        return lines.next().then(line => JSON.parse(line.value).status);
+      };
+    } else {
+      const opened = await fixture.command('open-reader', a, ['--mode', 'link'], env);
+      assert.equal(opened.code, 0, opened.output.error?.code);
+      start = opened.output;
+      report = () => fixture.stop(a);
+    }
+    assert.equal(start.status, 'ready');
+    const origin = new URL(start.url).origin;
+    const headers = { Authorization: await authorization(start.url) };
+    const pending = fetch(origin + '/d078-pending').then(async reply => {
+      await reply.text();
+      return reply.status;
+    });
+    void pending.catch(() => {});
+    let stopped;
+    try {
+      assert.equal(await observe('anonymous-held'), '403');
+      assert.equal((await fetch(origin + '/api/documents', { headers })).status, 200);
+      let reported = false;
+      stopped = report().then(status => { reported = true; return status; });
+      void stopped.catch(() => {});
+      assert.equal(await observe('close-start'), 'true');
+      assert.equal((await fetch(start.url, { headers: { Accept: 'application/json' } })).status, 403);
+      assert.equal((await fetch(origin + '/api/documents', { headers })).status, 403);
+      assert.equal((await fetch(origin + '/api/bookmarks', { method: 'PUT', headers: { ...headers, 'X-Aftertaste-Bookmarks': '1' } })).status, 403);
+      assert.equal(reported, false);
+      assert.equal(await completed('listener-closed'), undefined);
+      assert.equal(await completed('anonymous-finished'), undefined);
+
+      await writeFile(path.join(observation, 'release-close'), '');
+      assert.equal(await observe('listener-closed'), 'true');
+      await assert.rejects(new Promise((resolve, reject) => {
+        get(origin, { agent: false, signal: AbortSignal.timeout(3000) }, resolve).on('error', reject);
+      }), { code: 'ECONNREFUSED' });
+      if (foreground) assert.equal(reported, false);
+      else assert.equal(await stopped, 'stopped');
+      assert.equal(await completed('anonymous-finished'), undefined);
+    } finally {
+      await writeFile(path.join(observation, 'release-close'), '');
+      await writeFile(path.join(observation, 'release-response'), '');
+      await stopped;
+      await pending;
+    }
+    assert.equal(await pending, 403);
+    assert.equal(await observe('anonymous-finished'), '');
+    assert.equal(await stopped, 'stopped');
+    t.diagnostic(foreground
+      ? 'SIGINT → 403 before listener close → listener closed → anonymous response finished → stopped'
+      : 'stop accepted → 403 before listener close → listener closed → stopped → anonymous response finished');
+  });
+}
