@@ -1,0 +1,46 @@
+{
+  "format": "aftertaste-loop-tutorial/v1",
+  "title": "两行之间的换行，哪一轮才读到？",
+  "steps": [
+    {
+      "id": "get-input",
+      "title": "把 GFM 打开，拿同一份输入",
+      "focus": { "node": "input" },
+      "text": "刚才关闭 GFM，普通规则让换行留在文本里。现在只打开 GFM，保持 `breaks: true`。点侧钮「出卡」并拾取，或点下一步让教程演示。",
+      "trade": { "id": "issue-input" }
+    },
+    {
+      "id": "predict-first",
+      "title": "先猜，扫描从 A 开始会读到哪里？",
+      "focus": { "node": "input" },
+      "text": "输入是两行 `Alpha` 和 `Beta`，`Alpha` 后直接换行。第一次会读完整段、读到 `Alpha` 就停，还是先认出换行？想好再翻下一幕。"
+    },
+    {
+      "id": "reveal-first",
+      "title": "揭晓第一轮，把原始输入交给文本匹配",
+      "focus": { "node": "first-text" },
+      "text": "把「原始输入」拖到这里，对照窗里会显示它取走哪一段、给你留下什么。也可以点下一步，看教程打开对照并完成交易。",
+      "open_switches": ["scan-rounds"],
+      "preview": "first-text",
+      "highlight": [{ "from": "input", "to": "choose-rules" }, { "from": "choose-rules", "to": "first-text" }, { "from": "first-text", "to": "advance-input" }],
+      "trade": { "id": "scan-text" }
+    },
+    {
+      "id": "use-remaining",
+      "title": "第二轮，用刚得到的剩余输入",
+      "focus": { "node": "next-br" },
+      "text": "上一步只取走 `Alpha`，扫描现在从换行开始。把刚得到的「剩余输入」拖到这里，看看规则会消耗什么、下轮还剩什么。",
+      "highlight": [{ "from": "advance-input", "to": "next-br" }],
+      "trade": { "id": "scan-br" }
+    },
+    {
+      "id": "compare-result",
+      "title": "把 br token 和 HTML 对在一起",
+      "focus": { "node": "breaks-html" },
+      "text": "打开结果节点，对照两次固定提交的实测 HTML。回看第一轮的文本规则和 Lexer 截取输入，解释为什么换行要等到第二轮。",
+      "open_switches": ["scan-rounds", "compare-html"],
+      "highlight": [{ "from": "choose-rules", "to": "normal-html" }, { "from": "next-br", "to": "breaks-html" }],
+      "preview": "breaks-html"
+    }
+  ]
+}

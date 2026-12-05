@@ -21,6 +21,7 @@
     "skills/aftertaste-reader/SKILL.md",
     "skills/aftertaste-reader/references/*.md",
     "!skills/aftertaste-reader/references/README.md",
+    "skills/aftertaste-reader/assets/examples/marked-breaks/",
     "skills/aftertaste-reader/assets/templates/*.md",
     "!skills/aftertaste-reader/assets/templates/README.md"
   ],

@@ -1,0 +1,5 @@
+- **适用骨架** 开关分叉与扫描推进 · [主线](../assets/examples/marked-breaks/marked-breaks-mainline/) · [深档](../assets/examples/marked-breaks/marked-breaks-deep/)
+- **读者困惑** `Alpha` 和 `Beta` 分两行，关 GFM、开 `breaks`，怎么没有 `<br>`？
+- **决定点与深浅停点** 主线看 Lexer 的 GFM 判断和普通规则，解释换行如何留在文本里。深档只开 GFM，追到文本停住、Lexer 截去 `Alpha`、下轮识别 `br`，对照 HTML 即停。
+- **画布怎么配合** 开关收起细节，路线高亮两次执行。教程先猜再交易，自由画布从输入节点领卡，两轮看清剩余输入和 `br` token。
+- **刻意省掉什么** 装进文本 token 并入普通规则。主线省去教程和卡片，沿判断读到结果就能解释原题。

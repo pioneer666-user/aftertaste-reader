@@ -1,0 +1,39 @@
+{
+  "format": "aftertaste-loop/v1",
+  "id": "marked-breaks-mainline",
+  "source_commit": "b4eb83bbb48107720d95162ccecf829ba16be91e",
+  "project_prefix": "",
+  "title": "为什么没有 <br>",
+  "goal": "解释为什么 `breaks: true` 时，两行之间仍然没有 `<br>`。",
+  "explanation": "把 `Alpha` 和 `Beta` 放在同一段的两行，中间有一个真实换行，行末没有空格。固定提交实测，关闭 GFM 且打开 `breaks`，得到的 HTML 字符串是 `\"<p>Alpha\\nBeta</p>\\n\"`。从输入走到 Lexer，找出哪套规则决定了这个结果。",
+  "entry": "input",
+  "edges": [
+    { "from": "input", "to": "choose-rules", "reason": "解析入口把本次选项交给 Lexer。" },
+    { "from": "choose-rules", "to": "normal-text", "reason": "GFM 关闭时，普通行内规则接手同一个段落。", "label": "gfm: false" }
+  ],
+  "reading_order": ["input", "choose-rules", "normal-text"],
+  "nodes": [
+    {
+      "id": "input",
+      "path": "src/Instance.ts",
+      "lines": { "start": 272, "end": 274 },
+      "title": "两行输入，HTML 里没有 br",
+      "explanation": "```text\nAlpha\nBeta\n```\n\n`Alpha` 行末没有空格。调用使用 `pedantic: false, gfm: false, breaks: true`。实测 HTML 为 `\"<p>Alpha\\nBeta</p>\\n\"`。字符串中的 `\\n` 表示一个实际换行。选项里的 `breaks: true` 已随本次调用传入，下一步看 Lexer 选了哪套规则。"
+    },
+    {
+      "id": "choose-rules",
+      "path": "src/Lexer.ts",
+      "lines": { "start": 38, "end": 55 },
+      "title": "Lexer 保留普通行内规则",
+      "explanation": "Lexer 先选 `inline.normal`。`pedantic` 和 `gfm` 都关闭，这一选择就保留下来。`breaks` 的判断在 GFM 分支内，这次调用跳过了整个分支。"
+    },
+    {
+      "id": "normal-text",
+      "path": "src/rules.ts",
+      "lines": { "start": 254, "end": 255 },
+      "title": "段内换行留在文本里",
+      "explanation": "普通 `br` 要求换行前有至少两个空格或一个反斜杠。这里 `Alpha` 后直接换行，普通文本匹配把 `Alpha\\nBeta` 一起读进 `text` token。实测段落只有这一枚行内 token，所以渲染时保留段内换行，HTML 里没有 `<br>`。"
+    }
+  ],
+  "legends": []
+}
