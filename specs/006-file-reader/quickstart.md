@@ -1,6 +1,6 @@
 # Quickstart · 逐文件源码对照阅读
 
-需要 Node 24、Git 2.45+。首用时按 [README](../../README.md#首次安装)安装预构建包，用 [日常启动命令](../../README.md#日常打开与关闭)打开指定项目。页面、脚本和字体均由同一回环服务提供。按 [D045 实验](../../experiments/D045-alpha-first-run/README.md)从独立安装目录启动、打开真实讲解并关停重开。
+需要 Node 24、Git 2.45+。首用时按 [README](../../README.zh-CN.md#首次安装)安装预构建包，用 [日常启动命令](../../README.zh-CN.md#日常打开与关闭)打开指定项目。页面、脚本和字体均由同一回环服务提供。按 [D045 实验](../../experiments/D045-alpha-first-run/README.md)从独立安装目录启动、打开真实讲解并关停重开。
 
 以下开发回归使用产品根的锁定依赖，执行 `npm run typecheck`、`npm run build`，再执行 `node dist/cli/main.js serve --project <目标项目绝对路径>`。从启动输出读取地址。端口占用可指定 `--port`。终端 Ctrl+C 关闭，看到 `stopped` 后可重启。
 
