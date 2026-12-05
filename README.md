@@ -16,6 +16,8 @@
 
 例如，同一用户第二次收藏同一问题时，Apache Answer 查到已有关系便提前返回，跳过插入和计数更新。图上可沿两条路径看结果；读者也可打开对应源码。讲解 AI 还可在合适时用逐步教程或卡片帮助比较数据的变化。
 
+想亲手走一遍，打开 [Marked 换行试读](skills/aftertaste-reader/assets/examples/marked-breaks/README.md)。同一问题有主线和深档，深档可以自己领卡，也可以跟教程先预测再揭晓。
+
 ![回味闭环画布：收藏请求经查询后分成首次收藏和直接返回两条路径。](docs/usage/assets/alpha2-bookmark-loop.png)
 
 ![回味源码对照：左边是提前返回的 Go 条件，右边解释收藏目标和已有关系。](docs/usage/assets/alpha2-bookmark-source.png)

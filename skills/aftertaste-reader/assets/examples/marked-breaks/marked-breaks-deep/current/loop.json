@@ -1,0 +1,86 @@
+{
+  "format": "aftertaste-loop/v1",
+  "id": "marked-breaks-deep",
+  "source_commit": "b4eb83bbb48107720d95162ccecf829ba16be91e",
+  "project_prefix": "",
+  "title": "哪一轮才轮到 br",
+  "goal": "只打开 GFM，追踪同一个换行怎样留到下一轮扫描。",
+  "explanation": "用 `Alpha` 和 `Beta` 两行试两次，行末无空格。关闭 GFM 时，Lexer 保留普通规则，段内换行随文本进入 HTML。接着只打开 GFM，追踪第一轮文本匹配怎样推进扫描。可以从输入节点自己领卡，也可以跟教程先猜一次，再核对源码和 HTML。",
+  "entry": "input",
+  "edges": [
+    { "from": "input", "to": "choose-rules", "reason": "Lexer 接收解析选项，两次调用只改变 gfm。" },
+    { "from": "choose-rules", "to": "normal-html", "reason": "普通规则把段内换行留在文本 token，渲染时仍是实际换行。", "label": "gfm: false" },
+    { "from": "choose-rules", "to": "first-text", "reason": "GFM 和 breaks 同时开启，段内扫描使用 inline.breaks 行内规则。", "label": "gfm: true" },
+    { "from": "first-text", "to": "advance-input", "reason": "Lexer 按文本 token 的 raw 长度截去本轮匹配的字符。" },
+    { "from": "advance-input", "to": "next-br", "reason": "下一轮重新用各规则试当前剩余输入的开头。" },
+    { "from": "next-br", "to": "breaks-html", "reason": "换行已独立成为 br token，渲染时对应一个 <br>。" }
+  ],
+  "reading_order": ["input", "choose-rules", "normal-html", "first-text", "advance-input", "next-br", "breaks-html"],
+  "nodes": [
+    {
+      "id": "input",
+      "path": "src/Instance.ts",
+      "lines": { "start": 272, "end": 274 },
+      "title": "两行输入",
+      "explanation": "```text\nAlpha\nBeta\n```\n\n`Alpha` 行末没有空格。两次都用 `pedantic: false, breaks: true`，先关闭 GFM，再只打开 GFM。\n\n自己领卡时，打开左栏「闭环卡片」，点本节点左侧「出卡」，拾起落地的「原始输入」，再展开「看两轮扫描」，将卡拖到「第一轮文本匹配」。"
+    },
+    {
+      "id": "choose-rules",
+      "path": "src/Lexer.ts",
+      "lines": { "start": 38, "end": 55 },
+      "title": "Lexer 按选项挑行内规则",
+      "explanation": "`gfm: false` 时跳过 GFM 分支，保留普通行内规则。没有显式硬换行标记，实测整段 `Alpha\\nBeta` 进入一个 `text` token，HTML 仍含段内换行。只打开 GFM 后，`breaks: true` 才会选中 `inline.breaks`。"
+    },
+    {
+      "id": "normal-html",
+      "path": "src/rules.ts",
+      "lines": { "start": 254, "end": 255 },
+      "title": "关闭 GFM · HTML 保留换行",
+      "explanation": "固定提交实测，行内只有一个 `text` token，原始值为 `Alpha\\nBeta`。HTML 字符串为 `\"<p>Alpha\\nBeta</p>\\n\"`。第一个 `\\n` 来自输入，第二个在段落闭标签后。"
+    },
+    {
+      "id": "first-text",
+      "path": "src/rules.ts",
+      "lines": { "start": 423, "end": 430 },
+      "title": "第一轮文本匹配",
+      "explanation": "按源码推演，第一轮从 `A` 开始。`br` 从当前输入开头匹配，此时开头是 `A`。随后 `inline.breaks` 的文本规则在本例的换行前停下，只匹配 `Alpha`。交出「原始输入」，在确认窗里对比这一次匹配前后的输入。"
+    },
+    {
+      "id": "advance-input",
+      "path": "src/Lexer.ts",
+      "lines": { "start": 441, "end": 454 },
+      "title": "Lexer 推进剩余输入",
+      "explanation": "按源码推演，Lexer 用本次 `text` token 的 `raw` 长度截去 `Alpha`。剩余输入是 `\\nBeta`，下一轮从开头的换行开始。拿刚得到的「剩余输入」去「第二轮换行匹配」。"
+    },
+    {
+      "id": "next-br",
+      "path": "src/Tokenizer.ts",
+      "lines": { "start": 778, "end": 786 },
+      "title": "第二轮换行匹配",
+      "explanation": "把「剩余输入」拖到这里。按源码推演，`br` 现在遇到位于开头的换行，允许零个前置空格，返回原始值为换行的 `br` token。Lexer 删掉这一字符并进入下一轮，剩下 `Beta`。展开「对照两次 HTML」可查看实测结果。"
+    },
+    {
+      "id": "breaks-html",
+      "path": "src/Renderer.ts",
+      "lines": { "start": 173, "end": 175 },
+      "title": "开启 GFM · HTML 出现 br",
+      "explanation": "固定提交实测，段内依次出现 `text`（`Alpha`）、`br`（`\\n`）、`text`（`Beta`），序列化后为 `\"<p>Alpha<br>Beta</p>\\n\"`。关闭 GFM 时实测只有一个 `text`，HTML 为 `\"<p>Alpha\\nBeta</p>\\n\"`。文本在首轮停住，让换行留到下一轮被单独识别，Renderer 才收到可写成 `<br>` 的 token。"
+    }
+  ],
+  "legends": [
+    { "type": "switch", "id": "scan-rounds", "question": "看两轮扫描", "nodes": ["first-text", "advance-input", "next-br"], "edges": [] },
+    { "type": "switch", "id": "compare-html", "question": "对照两次 HTML", "nodes": ["normal-html", "breaks-html"], "edges": [] }
+  ],
+  "examples": [
+    {
+      "name": "关闭 GFM · 段内仍是换行",
+      "scenario": "固定提交实测，输入 `Alpha\\nBeta`，`pedantic: false, gfm: false, breaks: true`。行内 token 是 `text`，HTML 为 `\"<p>Alpha\\nBeta</p>\\n\"`。",
+      "steps": ["input", "choose-rules", "normal-html"]
+    },
+    {
+      "name": "只开启 GFM · 段内出现 br",
+      "scenario": "固定提交实测，同一输入、同一组选项只改 `gfm: true`。行内 token 是 `text`、`br`、`text`，HTML 为 `\"<p>Alpha<br>Beta</p>\\n\"`。图中的逐轮剩余输入来自固定源码推演。",
+      "steps": ["input", "choose-rules", "first-text", "advance-input", "next-br", "breaks-html"]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "format": "aftertaste-loop-cards/v1",
+  "initial_cards": [],
+  "cards": [
+    {
+      "id": "raw-input",
+      "name": "原始输入",
+      "category": "待扫描",
+      "color": "theme",
+      "preview": "Alpha 和 Beta，中间一个换行",
+      "body": "```text\nAlpha\nBeta\n```\n\n本轮选项是 `pedantic: false, gfm: true, breaks: true`。`Alpha` 行末无空格。第一次扫描从 `A` 开始，会读完两行、读到 `Alpha` 就停，还是先认出换行？"
+    },
+    {
+      "id": "remaining-input",
+      "name": "剩余输入",
+      "category": "待扫描",
+      "color": "yellow",
+      "preview": "开头就是换行，之后是 Beta",
+      "body": "首轮只取走 `Alpha`。按源码推演，下一轮输入为 **`\\nBeta`**，开头的 `\\n` 代表一个真实换行。\n\n```json\n\"\\nBeta\"\n```\n\n把这张卡拖到「第二轮换行匹配」。"
+    },
+    {
+      "id": "br-token",
+      "name": "br token",
+      "category": "识别结果",
+      "color": "green",
+      "preview": "本轮识别换行，尚余 Beta",
+      "body": "这一轮消耗开头的换行。实测有一枚 `br` token，`raw` 是一个换行。\n\n```json\n{\"type\":\"br\",\"raw\":\"\\n\"}\n```\n\n按源码推演，下轮尚有 `Beta`。展开「对照两次 HTML」，看 token 最终怎样写入段落。"
+    }
+  ],
+  "trades": [
+    { "id": "issue-input", "node": "input", "input": null, "outputs": ["raw-input"] },
+    { "id": "scan-text", "node": "first-text", "input": { "card": "raw-input", "use": "consume" }, "outputs": ["remaining-input"] },
+    { "id": "scan-br", "node": "next-br", "input": { "card": "remaining-input", "use": "consume" }, "outputs": ["br-token"] }
+  ]
+}

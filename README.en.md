@@ -22,6 +22,8 @@ For example, when the same user bookmarks the same question a second time, Apach
 
 Screenshots show Aftertaste `0.1.0-alpha.2` and [Apache Answer v1.5.0 at a fixed commit](https://github.com/apache/answer/commit/3f1ed50f6776452c11b6ffdbdc767cd1887d629b). Source excerpts are used under Apache License 2.0, copyright The Apache Software Foundation. [Source lines](https://github.com/apache/answer/blob/3f1ed50f6776452c11b6ffdbdc767cd1887d629b/internal/service/collection/collection_service.go#L57-L63) · [License](docs/usage/assets/apache-answer-LICENSE.txt) · [NOTICE](docs/usage/assets/apache-answer-NOTICE.txt)
 
+Try the [Marked line break example](skills/aftertaste-reader/assets/examples/marked-breaks/README.md) (in Chinese). Read the main path or open the deeper loop to pick up cards on your own or follow the prediction tutorial.
+
 ## First installation
 
 These instructions use Windows PowerShell. You need Node.js 24, npm, Git 2.45+, a local project with a Git commit, and an AI that can read local files and run terminal commands. Check `node --version`, `npm --version`, and `git --version`; Node should report `v24.x`.
