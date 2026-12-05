@@ -130,7 +130,7 @@ async function manage(operation: InstanceOperation, input: string, port: number)
     const stop = () => {
       if (stopping) return;
       stopping = true;
-      void reader?.server.close().catch(() => { process.exitCode = 1; });
+      void reader?.stop().catch(() => { process.exitCode = 1; });
     };
     const control = { key: secret, stop };
     try {
@@ -149,7 +149,7 @@ async function manage(operation: InstanceOperation, input: string, port: number)
     return { ok: true, status: 'ready', origin: origin(address.port),
       entryPath: readerEntryPath(instanceSignature(secret, 'entry')), projectRoot, reused: false };
   } catch (error) {
-    await reader?.server.close();
+    await reader?.stop();
     if (writingRegistry && !(error instanceof ReaderError)) throw stateError(systemCode(error));
     throw error;
   } finally {
