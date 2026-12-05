@@ -126,7 +126,7 @@ async function main(): Promise<void> {
       const reader = await startReader(projectRoot, Number(value));
       process.stdout.write(`${JSON.stringify({ ok: true, status: 'ready', url: reader.entryUrl, projectRoot: reader.projectRoot })}\n`);
       const stop = async () => {
-        await reader.server.close();
+        await reader.stop();
         process.stdout.write(`${JSON.stringify({ ok: true, status: 'stopped' })}\n`);
       };
       process.once('SIGINT', stop);
